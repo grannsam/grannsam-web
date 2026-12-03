@@ -1,0 +1,160 @@
+/*
+ * Portal styling. Tokens taken from the marketing site (site/*.html) so the two surfaces look like
+ * one product: #2c8526 is the brand green that the app icon and the leaf also use.
+ *
+ * Light only, deliberately. The marketing site is light-only and an admin tool that is the single
+ * dark surface in the product reads as a different product. Worth revisiting once the portal is
+ * rolled out to members.
+ */
+:root {
+  --green: #2c8526;
+  --green-dark: #1f6b1b;
+  --green-soft: #f1f7ef;
+  --ink: #111111;
+  --ink-soft: #5c5c5c;
+  --line: #dedede;
+  --line-strong: #bebebe;
+  --cream: #f5f1e1;
+  --surface: #ffffff;
+  --page: #fbfaf7;
+  --danger: #a3241b;
+  --radius: 10px;
+}
+
+* { box-sizing: border-box; }
+
+/* Applied to a wrapper div, not <body>: the root layout owns <body> and the portal is nested
+ * inside it, so there is no hook to put a class on there. */
+.portal-root {
+  min-height: 100vh;
+  background: var(--page);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.portal-shell { display: flex; min-height: 100vh; }
+
+/* ── Sidebar ─────────────────────────────────────────────────────────── */
+.portal-sidebar {
+  width: 248px;
+  flex: 0 0 248px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.portal-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
+.portal-brand strong { font-size: 18px; letter-spacing: -0.01em; }
+.portal-brand span { color: var(--ink-soft); font-size: 12px; display: block; }
+
+.portal-nav { display: flex; flex-direction: column; gap: 2px; }
+.portal-nav a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: var(--radius);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 15px;
+}
+.portal-nav a:hover { background: var(--green-soft); }
+.portal-nav a[aria-current="page"] { background: var(--green); color: #fff; font-weight: 600; }
+.portal-nav .soon {
+  font-size: 11px;
+  color: var(--ink-soft);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.portal-nav a[aria-current="page"] .soon { color: #fff; border-color: rgba(255, 255, 255, 0.5); }
+
+.portal-who { margin-top: auto; border-top: 1px solid var(--line); padding: 12px 8px 0; font-size: 13px; }
+.portal-who .name { font-weight: 600; }
+.portal-who .role { color: var(--ink-soft); }
+.portal-signout {
+  margin-top: 10px;
+  width: 100%;
+  background: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 8px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.portal-signout:hover { border-color: var(--ink); }
+
+/* ── Main ────────────────────────────────────────────────────────────── */
+.portal-main { flex: 1 1 auto; padding: 28px 32px 56px; max-width: 1100px; }
+.portal-main h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.02em; }
+.portal-main .lede { color: var(--ink-soft); margin: 0 0 26px; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); margin: 0 0 8px; }
+.card .value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.card p { margin: 6px 0 0; color: var(--ink-soft); font-size: 14px; }
+
+.notice {
+  background: var(--cream);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin: 24px 0 0;
+  font-size: 14px;
+}
+.notice strong { display: block; margin-bottom: 4px; }
+
+/* ── Auth pages ──────────────────────────────────────────────────────── */
+.auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 32px;
+  max-width: 440px;
+  width: 100%;
+}
+.auth-card h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.02em; }
+.auth-card p { color: var(--ink-soft); margin: 0 0 20px; }
+.auth-card .btn {
+  display: block;
+  text-align: center;
+  background: var(--green);
+  color: #fff;
+  text-decoration: none;
+  padding: 13px 18px;
+  border-radius: var(--radius);
+  font-weight: 600;
+}
+.auth-card .btn:hover { background: var(--green-dark); }
+.auth-card .alt { display: block; text-align: center; margin-top: 12px; font-size: 14px; color: var(--ink-soft); }
+.auth-error {
+  background: #fdeceb;
+  border: 1px solid #f0b5b0;
+  color: var(--danger);
+  border-radius: var(--radius);
+  padding: 11px 14px;
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+
+@media (max-width: 760px) {
+  .portal-shell { flex-direction: column; }
+  .portal-sidebar { width: 100%; flex: none; border-right: none; border-bottom: 1px solid var(--line); }
+  .portal-who { margin-top: 8px; }
+  .portal-main { padding: 20px 16px 48px; }
+}
