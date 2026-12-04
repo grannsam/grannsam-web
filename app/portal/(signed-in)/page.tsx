@@ -139,7 +139,9 @@ export default async function PortalHome({
 
       <div className="section">
         <h2>
-          <Icon name="clipboard" size={19} />
+          <span className="mark">
+            <Icon name="clipboard" size={16} />
+          </span>
           Senaste olösta ärenden
         </h2>
         <p className="hint">De fem nyaste som ingen har stängt än.</p>
@@ -151,7 +153,13 @@ export default async function PortalHome({
               const status = statusOf(report.status);
               return (
                 <li key={report.id}>
-                  <Link className="tile" href={withScope(`/arenden/${report.id}`, scope, user)}>
+                  <Link
+                    className={`tile${report.admin_id ? "" : " accent-amber"}`}
+                    href={withScope(`/arenden/${report.id}`, scope, user)}
+                  >
+                    <span className={`lead ${report.admin_id ? "" : "amber"}`} aria-hidden="true">
+                      <Icon name="clipboard" size={19} />
+                    </span>
                     <div className="grow">
                       <div className="title">
                         {preview(report.title, 70)}

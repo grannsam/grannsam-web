@@ -99,7 +99,9 @@ function Group({
   return (
     <div className="section">
       <h2>
-        <Icon name={icon} size={19} />
+        <span className="mark">
+          <Icon name={icon} size={16} />
+        </span>
         {title}
         {reports.length > 0 && <span className="badge grey">{reports.length}</span>}
       </h2>
@@ -114,13 +116,16 @@ function Group({
             return (
               <li key={report.id}>
                 <Link
-                  className="tile"
+                  className={`tile${unclaimedAccent(report)}`}
                   href={
                     isSuper && scope.communityId
                       ? `/arenden/${report.id}?forening=${scope.communityId}`
                       : `/arenden/${report.id}`
                   }
                 >
+                  <span className={`lead ${leadTone(report)}`} aria-hidden="true">
+                    <Icon name={leadIcon(report)} size={19} />
+                  </span>
                   <div className="grow">
                     <div className="title">
                       {report.title}
@@ -166,4 +171,21 @@ function Group({
       )}
     </div>
   );
+}
+
+/** Unclaimed and still open is the only state that needs someone; everything else is in hand. */
+function unclaimedAccent(report: { status: string | null; admin_id: string | null }): string {
+  if (!isOpen(report.status)) return "";
+  return report.admin_id ? "" : " accent-amber";
+}
+
+function leadTone(report: { status: string | null; admin_id: string | null }): string {
+  if (!isOpen(report.status)) return "grey";
+  return report.admin_id ? "" : "amber";
+}
+
+function leadIcon(report: { status: string | null }): string {
+  if (report.status === "resolved") return "check";
+  if (report.status === "put_down") return "cross";
+  return "clipboard";
 }

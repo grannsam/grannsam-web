@@ -65,7 +65,9 @@ export default async function ForeningarPage({
 
       <div className="section" style={{ marginTop: 0 }}>
         <h2>
-          <Icon name="building" size={19} />
+          <span className="mark">
+            <Icon name="building" size={16} />
+          </span>
           Alla föreningar <span className="badge grey">{communities.length}</span>
         </h2>
         {communities.length === 0 ? (
@@ -74,7 +76,7 @@ export default async function ForeningarPage({
           <ul className="stack">
             {communities.map((community) => (
               <li key={community.id} className="tile">
-                <span className="avatar initials" style={{ width: 40, height: 40 }} aria-hidden="true">
+                <span className="lead" aria-hidden="true">
                   <Icon name="building" size={19} />
                 </span>
                 <div className="grow">
@@ -112,7 +114,9 @@ export default async function ForeningarPage({
       {selected && (
         <div className="section">
           <h2>
-            <Icon name="pencil" size={19} />
+            <span className="mark">
+            <Icon name="pencil" size={16} />
+          </span>
             Ändra {selected.name}
           </h2>
           <p className="hint">

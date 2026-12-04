@@ -107,7 +107,9 @@ export default async function AnslagDetail({
 
       <div className="section">
         <h2>
-          <Icon name="trash" size={19} />
+          <span className="mark">
+            <Icon name="trash" size={16} />
+          </span>
           Ta bort
         </h2>
         <p className="hint">

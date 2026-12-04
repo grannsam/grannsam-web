@@ -7,6 +7,7 @@ import { formatDate, formatDateTime } from "@/lib/portal/format";
 import { signStored } from "@/lib/portal/storage";
 import { Alert } from "../../Alert";
 import { Avatar, Icon } from "../../Icon";
+import { MemberStateChips, RoleChip } from "../../Chips";
 import {
   approveMember,
   banMember,
@@ -101,8 +102,15 @@ export default async function MemberDetail({
           <div>
             <h1>{member.full_name ?? member.username ?? "Namnlös"}</h1>
             <p className="lede" style={{ margin: 0 }}>
-              {member.community?.name ?? "Ingen förening"}
-              {isSelf ? " · det här är du" : ""}
+              <RoleChip isSuperAdmin={member.is_super_admin} isAdmin={member.is_admin} />
+              <MemberStateChips
+                banned={member.admin_banned}
+                decision={member.admin_confirmation_result}
+              />
+              <span>
+                {member.community?.name ?? "Ingen förening"}
+                {isSelf ? " · det här är du" : ""}
+              </span>
             </p>
           </div>
         </div>
@@ -114,14 +122,14 @@ export default async function MemberDetail({
         <dl className="facts">
           <dt>
             <Icon name="shield" size={15} />
-            Roll
+            Behörighet
           </dt>
           <dd>
             {member.is_super_admin
-              ? "Superadmin (Grannsams personal)"
+              ? "Grannsams personal — ser och ändrar alla föreningar"
               : member.is_admin
-                ? "Föreningsadministratör"
-                : "Medlem"}
+                ? "Kan skriva anslag, hantera ärenden och medlemmar i den här föreningen"
+                : "Vanlig medlem — har ingen åtkomst till portalen"}
           </dd>
 
           <dt>
@@ -188,7 +196,9 @@ export default async function MemberDetail({
         <>
           <div className="section">
             <h2>
-              <Icon name="check" size={19} />
+              <span className="mark">
+            <Icon name="check" size={16} />
+          </span>
               Medlemskap
             </h2>
             <p className="hint">
@@ -230,7 +240,9 @@ export default async function MemberDetail({
 
           <div className="section">
             <h2>
-              <Icon name="shield" size={19} />
+              <span className="mark">
+            <Icon name="shield" size={16} />
+          </span>
               Administratör
             </h2>
             <p className="hint">
@@ -262,7 +274,9 @@ export default async function MemberDetail({
 
           <div className="section">
             <h2>
-              <Icon name="ban" size={19} />
+              <span className="mark">
+            <Icon name="ban" size={16} />
+          </span>
               Avstängning
             </h2>
             <p className="hint">
@@ -295,7 +309,9 @@ export default async function MemberDetail({
           {user.isSuperAdmin && (
             <div className="section">
               <h2>
-              <Icon name="shield" size={19} />
+              <span className="mark">
+            <Icon name="shield" size={16} />
+          </span>
               Grannsams personal
             </h2>
               <p className="hint">

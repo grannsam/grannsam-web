@@ -123,7 +123,9 @@ function ChatList({
   return (
     <div className="section">
       <h2>
-        <Icon name={icon} size={19} />
+        <span className="mark">
+          <Icon name={icon} size={16} />
+        </span>
         {title}
         {rows.length > 0 && <span className="badge grey">{rows.length}</span>}
       </h2>
@@ -156,7 +158,7 @@ function ChatList({
                   href={`/chattar/${chat.id}`}
                   prefetch={false}
                 >
-                  <span className="avatar initials" style={{ width: 40, height: 40 }} aria-hidden="true">
+                  <span className={`lead ${unread ? "" : "grey"}`} aria-hidden="true">
                     <Icon name={CONTEXT_ICON[chat.context_type ?? ""] ?? "chat"} size={19} />
                   </span>
                   <div className="grow">

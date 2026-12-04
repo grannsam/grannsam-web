@@ -168,7 +168,9 @@ export default async function ReportDetail({
       {paths.length > 0 && (
         <div className="section">
           <h2>
-            <Icon name="image" size={19} />
+            <span className="mark">
+            <Icon name="image" size={16} />
+          </span>
             Bilder ({paths.length})
           </h2>
           {signed.length === 0 ? (
@@ -190,7 +192,9 @@ export default async function ReportDetail({
 
       <div className="section">
         <h2>
-          <Icon name="refresh" size={19} />
+          <span className="mark">
+            <Icon name="refresh" size={16} />
+          </span>
           Åtgärder
         </h2>
         <p className="hint">

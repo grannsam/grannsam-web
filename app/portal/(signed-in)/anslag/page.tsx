@@ -105,7 +105,9 @@ export default async function AnslagPage({
       {pinned && (
         <div className="section">
           <h2>
-            <Icon name="pin" size={19} />
+            <span className="mark">
+            <Icon name="pin" size={16} />
+          </span>
             Fastnålat
           </h2>
           <p className="hint">Visas högst upp i appen för alla i föreningen.</p>
@@ -117,7 +119,9 @@ export default async function AnslagPage({
 
       <div className="section">
         <h2>
-          <Icon name="megaphone" size={19} />
+          <span className="mark">
+            <Icon name="megaphone" size={16} />
+          </span>
           Aktiva anslag
         </h2>
         {active.length === 0 ? (
@@ -134,7 +138,9 @@ export default async function AnslagPage({
       {expired.length > 0 && (
         <div className="section">
           <h2>
-            <Icon name="clock" size={19} />
+            <span className="mark">
+            <Icon name="clock" size={16} />
+          </span>
             Utgångna
           </h2>
           <p className="hint">Syns inte längre i appen, men ligger kvar här tills de tas bort.</p>
@@ -165,18 +171,16 @@ function AnnouncementRow({
   const expired = hasExpired(row.expiration_date);
 
   return (
-    <li className="tile">
+    <li className={`tile${row.pin ? " accent-green" : ""}`}>
+      <span className={`lead ${row.pin ? "cream" : expired ? "grey" : ""}`} aria-hidden="true">
+        <Icon name={row.pin ? "pin" : expired ? "clock" : "megaphone"} size={19} />
+      </span>
       <div className="grow">
         <div className="title">
           <Link href={href} style={{ color: "inherit", textDecoration: "none" }}>
             {row.headline ?? preview(row.content, 60) ?? "Anslag"}
           </Link>
-          {row.pin && (
-            <span className="badge pin">
-              <Icon name="pin" />
-              Fastnålat
-            </span>
-          )}
+          {row.pin && <span className="badge pin">Fastnålat</span>}
           {expired && (
             <span className="badge grey">
               <Icon name="clock" />

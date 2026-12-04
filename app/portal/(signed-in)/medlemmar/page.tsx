@@ -7,6 +7,7 @@ import { signStored } from "@/lib/portal/storage";
 import { Alert } from "../Alert";
 import { CommunityPicker } from "../CommunityPicker";
 import { Avatar, Icon } from "../Icon";
+import { MemberStateChips, RoleChip, memberAccent } from "../Chips";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Medlemmar" };
@@ -135,7 +136,9 @@ function Group({
   return (
     <div className="section">
       <h2>
-        <Icon name={icon} size={19} />
+        <span className="mark">
+          <Icon name={icon} size={16} />
+        </span>
         {title}
         {members.length > 0 && <span className="badge grey">{members.length}</span>}
       </h2>
@@ -147,7 +150,7 @@ function Group({
           {members.map((member) => (
             <li key={member.id}>
               <Link
-                className="tile"
+                className={`tile${memberAccent(member)}`}
                 href={
                   isSuper && scope.communityId
                     ? `/medlemmar/${member.id}?forening=${scope.communityId}`
@@ -157,39 +160,21 @@ function Group({
                 <Avatar
                   name={member.full_name ?? member.username}
                   src={member.avatar_url ? avatars.get(member.avatar_url) : null}
+                  size={42}
                 />
                 <div className="grow">
                   <div className="title">
                     {member.full_name ?? member.username ?? "Namnlös"}
-                    {member.is_super_admin && (
-                      <span className="badge green">
-                        <Icon name="shield" />
-                        Superadmin
-                      </span>
-                    )}
-                    {member.is_admin && !member.is_super_admin && (
-                      <span className="badge green">
-                        <Icon name="shield" />
-                        Admin
-                      </span>
-                    )}
-                    {member.admin_banned && (
-                      <span className="badge red">
-                        <Icon name="ban" />
-                        Avstängd
-                      </span>
-                    )}
-                    {member.admin_confirmation_result === null && (
-                      <span className="badge amber">
-                        <Icon name="clock" />
-                        Väntar
-                      </span>
-                    )}
-                    {member.admin_confirmation_result === false && (
-                      <span className="badge grey">Nekad</span>
-                    )}
+                    <RoleChip isSuperAdmin={member.is_super_admin} isAdmin={member.is_admin} />
+                    <MemberStateChips
+                      banned={member.admin_banned}
+                      decision={member.admin_confirmation_result}
+                    />
                   </div>
-                  <div className="sub">Medlem sedan {formatDate(member.created_at)}</div>
+                  <div className="meta">
+                    <Icon name="clock" size={14} />
+                    Medlem sedan {formatDate(member.created_at)}
+                  </div>
                 </div>
                 <span className="chev">
                   <Icon name="chevron" size={20} />

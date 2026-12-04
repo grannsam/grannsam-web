@@ -298,6 +298,43 @@ and UI, because a serif at 14px in a dense list is simply harder to read. The ma
 Bricolage Grotesque is deliberately gone: an admin who switches between the phone and this portal
 all day should feel one product.
 
+### Greys, and why there are three of them
+
+`COLORS.gray2` (`#8a8d9f`) is the app's secondary grey and it is **3.29:1 on white** — it fails
+WCAG AA for small text. Dates and metadata in the first version used it, and were reported as hard
+to read, correctly. The app's palette already carries darker greys, so:
+
+| token | value | contrast on white | use |
+|---|---|---|---|
+| `--muted` | `#5c5c5c` (`palette.dark_grey`) | 6.69:1 | secondary text anywhere, including the cream page and chat bubbles |
+| `--muted-2` | `#757575` (`palette.text_secondary`) | 4.61:1 | tertiary text, **white surfaces only** — 4.46:1 on the cream page and 3.95:1 on a chat bubble, both failing |
+| `--icon-faint` | `#a8aab5` | n/a | decorative icons only, never text, where contrast minimums do not apply |
+
+The rule worth keeping: a grey that passes on a card does not necessarily pass on the page. The page
+is `#FDFBF7`, not white, and that costs about 0.15:1 — enough to push `#757575` under the line.
+
+### What makes a list scannable
+
+Three things, and the absence of all three is what made the first version monotonous:
+
+1. **Every row has a leading anchor** — an avatar for a person, a tinted icon chip for anything
+   else. A row of pure text at a uniform height is the same shape as every other row.
+2. **The title carries weight.** 16px/600 against 14px body and 13px metadata. At 15px/500 the
+   three lines were nearly the same, which is what "everything blends in" means in practice.
+3. **An edge accent only when a row is not ordinary** — amber for an unclaimed ärende or a member
+   awaiting a decision, red for a banned member, green for a pinned anslag or an unread chat.
+   Scanning eighty members for the two that need a decision should not require reading any of them.
+   Accenting everything would be the same as accenting nothing.
+
+### Role chips
+
+Superadmin and förening admin rendered as the *same* chip — same green, same shield — in the one
+list where telling them apart is the point. Now: **solid green for staff**, the rarest and most
+powerful thing on the page; **outlined green, labelled "Styrelse", for a förening admin**; and
+nothing at all for a plain member, because a chip on every row is the same as no chips. They live
+in `Chips.tsx` and are rendered from there in both the list and the detail page, so they cannot
+drift apart again.
+
 ## Verified against dev
 
 Neither `tsc` nor `next build` can check a PostgREST select string or a column grant, so both were
