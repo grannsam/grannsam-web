@@ -15,6 +15,33 @@ import type { ReactNode } from "react";
  * icon always matches the text it sits beside, including inside a green nav row or a red button.
  */
 const PATHS: Record<string, ReactNode> = {
+  // ── Added for the card and row redesign ────────────────────────────────
+  "arrow-right": (
+    <>
+      <line x1="4" y1="12" x2="19" y2="12" />
+      <polyline points="13 6 19 12 13 18" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M3 13l2.4-8.2A1 1 0 0 1 6.4 4h11.2a1 1 0 0 1 1 .8L21 13" />
+      <path d="M3 13h5l1 2.5h6l1-2.5h5v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6Z" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15" rx="2" />
+      <line x1="3.5" y1="10" x2="20.5" y2="10" />
+      <line x1="8" y1="3.5" x2="8" y2="6.5" />
+      <line x1="16" y1="3.5" x2="16" y2="6.5" />
+    </>
+  ),
+  flag: (
+    <>
+      <line x1="6" y1="3.5" x2="6" y2="21" />
+      <path d="M6 4.5h11l-2 4 2 4H6" />
+    </>
+  ),
   // ── Navigation ─────────────────────────────────────────────────────────
   home: (
     <>
@@ -212,15 +239,27 @@ export function Icon({
   );
 }
 
-/** Initials in a tinted circle. The app shows an avatar; this is the fallback when there is none. */
+/**
+ * A face, in the app's shape.
+ *
+ * `components/ui/Avatar.tsx` in the app draws a round image and, for an admin, a ring in #FF9800
+ * about 15% larger than the image with a small badge on it. The ring is carried over here because
+ * it is the app's admin mark: an admin who has used the phone already reads an orange ring as
+ * "someone from the board", so a list of faces needs no extra column to say so.
+ *
+ * `src` is a short-lived signed URL (see lib/portal/storage.ts); when there is none, initials in a
+ * tinted circle, which is what the app falls back to as well.
+ */
 export function Avatar({
   name,
   src,
-  size = 40,
+  size = 44,
+  admin = false,
 }: {
   name: string | null;
   src?: string | null;
   size?: number;
+  admin?: boolean;
 }) {
   const letters = (() => {
     if (!name) return "?";
@@ -229,17 +268,58 @@ export function Avatar({
     return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
   })();
 
-  if (src) {
-    return (
-      /* eslint-disable-next-line @next/next/no-img-element -- short-lived signed Supabase URL;
-         next/image would need a per-project remote host allow-list. */
-      <img className="avatar" src={src} alt="" width={size} height={size} style={{ width: size, height: size }} />
-    );
-  }
+  return (
+    <span className={`ava${admin ? " is-admin" : ""}`} style={{ width: size, height: size }}>
+      {src ? (
+        /* eslint-disable-next-line @next/next/no-img-element -- short-lived signed Supabase URL;
+           next/image would need a per-project remote host allow-list. */
+        <img className="img" src={src} alt="" width={size} height={size} style={{ width: size, height: size }} />
+      ) : (
+        <span className="initials" style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }} aria-hidden="true">
+          {letters}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export interface Face {
+  name: string | null;
+  src?: string | null;
+  admin?: boolean;
+}
+
+/**
+ * Overlapping faces, for "who is waiting" and "who is in this conversation". People are easier to
+ * recognise than a count is to read, and a count of three tells an admin nothing about whether
+ * they already know the three.
+ */
+export function AvatarStack({
+  faces,
+  size = 34,
+  max = 5,
+  on = "cream",
+}: {
+  faces: Face[];
+  size?: number;
+  max?: number;
+  /** Which surface the stack sits on — the ring between faces is drawn in that colour. */
+  on?: "cream" | "surface";
+}) {
+  if (faces.length === 0) return null;
+  const shown = faces.slice(0, max);
+  const rest = faces.length - shown.length;
 
   return (
-    <span className="avatar initials" style={{ width: size, height: size, fontSize: size * 0.36 }} aria-hidden="true">
-      {letters}
+    <span className={`ava-stack${on === "cream" ? " on-cream" : ""}`}>
+      {shown.map((face, index) => (
+        <Avatar key={index} name={face.name} src={face.src} size={size} admin={face.admin} />
+      ))}
+      {rest > 0 && (
+        <span className="more" style={{ width: size, height: size }}>
+          +{rest}
+        </span>
+      )}
     </span>
   );
 }

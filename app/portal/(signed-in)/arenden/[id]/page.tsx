@@ -4,8 +4,10 @@ import { requirePortalUser } from "@/lib/portal/session";
 import { portalSupabase } from "@/lib/portal/supabase";
 import { resolveScope, withScope } from "@/lib/portal/scope";
 import { formatDateTime } from "@/lib/portal/format";
+import { signStored } from "@/lib/portal/storage";
 import { Alert } from "../../Alert";
-import { Icon } from "../../Icon";
+import { Avatar, Icon } from "../../Icon";
+import { Empty, Section } from "../../Section";
 import { putDownReport, reopenReport, resolveReport, takeReport } from "../actions";
 import { isOpen, statusOf } from "../status";
 
@@ -30,7 +32,8 @@ export default async function ReportDetail({
     .select(
       `id, title, description, status, location, images, created_at, updated_at,
        admin_id, admin_accepted_at, resolved_at, engagement_id, post_id,
-       reporter:user_id (full_name), admin:admin_id (full_name)`,
+       reporter:user_id (full_name, avatar_url, is_admin),
+       admin:admin_id (full_name, avatar_url)`,
     )
     .eq("id", id)
     .maybeSingle();
@@ -51,8 +54,8 @@ export default async function ReportDetail({
     resolved_at: string | null;
     engagement_id: string | null;
     post_id: string | null;
-    reporter: { full_name: string | null } | null;
-    admin: { full_name: string | null } | null;
+    reporter: { full_name: string | null; avatar_url: string | null; is_admin: boolean | null } | null;
+    admin: { full_name: string | null; avatar_url: string | null } | null;
   };
 
   const status = statusOf(report.status);
@@ -63,17 +66,25 @@ export default async function ReportDetail({
   // useSignedImageUrls('reports', images) reads. Signing happens as the signed-in admin, so if
   // storage policy says no the URL simply does not appear; the count still does, which is more
   // honest than a row of broken images.
-  const paths = Array.isArray(report.images) ? (report.images as unknown[]).filter((p): p is string => typeof p === "string") : [];
-  let signed: { path: string; url: string }[] = [];
+  const paths = Array.isArray(report.images)
+    ? (report.images as unknown[]).filter((p): p is string => typeof p === "string")
+    : [];
+  let signedImages: { path: string; url: string }[] = [];
   if (paths.length > 0) {
     const { data: urls, error: signError } = await supabase.storage
       .from("reports")
       .createSignedUrls(paths, 600);
     if (signError) console.error("[portal] could not sign report images:", signError);
-    signed = (urls ?? [])
+    signedImages = (urls ?? [])
       .filter((u) => u.signedUrl)
       .map((u) => ({ path: u.path ?? "", url: u.signedUrl as string }));
   }
+
+  const avatars = await signStored("avatars", [
+    report.reporter?.avatar_url,
+    report.admin?.avatar_url,
+  ]);
+  const face = (value: string | null | undefined) => (value ? (avatars.get(value) ?? null) : null);
 
   // The report's support chat, created by the create_chat_for_report trigger. Linking to it saves
   // an admin hunting for the thread in Chattar; missing is normal for older reports.
@@ -98,86 +109,119 @@ export default async function ReportDetail({
       </Link>
 
       <div className="page-head">
-        <div>
-          <h1>{report.title}</h1>
-          <p className="lede">
-            <span className={`badge ${status.tone}`}>{status.label}</span>{" "}
-            Anmält av {report.reporter?.full_name ?? "okänd"} den {formatDateTime(report.created_at)}.
-          </p>
+        <div style={{ display: "flex", gap: 16, alignItems: "center", minWidth: 0 }}>
+          <Avatar
+            name={report.reporter?.full_name ?? null}
+            src={face(report.reporter?.avatar_url)}
+            size={58}
+            admin={Boolean(report.reporter?.is_admin)}
+          />
+          <div style={{ minWidth: 0 }}>
+            <h1>{report.title}</h1>
+            <p className="lede">
+              <span className={`badge ${status.tone}`}>{status.label}</span>
+              <span>
+                {report.reporter?.full_name ?? "Okänd"} · {formatDateTime(report.created_at)}
+              </span>
+            </p>
+          </div>
         </div>
       </div>
 
       <Alert searchParams={query} />
 
+      {/* The description IS the report, so it gets the surface to itself rather than a cell in a
+          table of labels. */}
       <div className="panel pad">
-        <dl className="facts">
-          <dt>
-            <Icon name="clipboard" size={15} />
-            Beskrivning
-          </dt>
-          <dd className="prose">{report.description || "—"}</dd>
-
-          <dt>
-            <Icon name="map-pin" size={15} />
-            Plats
-          </dt>
-          <dd>{report.location || "—"}</dd>
-
-          <dt>
-            <Icon name="shield" size={15} />
-            Hanteras av
-          </dt>
-          <dd>
-            {report.admin?.full_name ?? "Ingen än"}
-            {report.admin_accepted_at ? ` · taget ${formatDateTime(report.admin_accepted_at)}` : ""}
-          </dd>
-
-          {report.resolved_at && (
-            <>
-              <dt>
-                <Icon name="check" size={15} />
-                Avslutat
-              </dt>
-              <dd>{formatDateTime(report.resolved_at)}</dd>
-            </>
-          )}
-
-          {(report.engagement_id || report.post_id) && (
-            <>
-              <dt>Gäller</dt>
-              <dd>{report.engagement_id ? "En aktivitet" : "Ett inlägg"} i appen</dd>
-            </>
-          )}
-
-          {chat?.id && (
-            <>
-              <dt>
-                <Icon name="chat" size={15} />
-                Chatt
-              </dt>
-              <dd>
-                <Link href={withScope(`/chattar/${chat.id}`, scope, user)}>
-                  Öppna ärendechatten
-                </Link>
-              </dd>
-            </>
-          )}
-        </dl>
+        <p className="prose" style={{ margin: 0 }}>
+          {report.description || "Ingen beskrivning lämnades."}
+        </p>
       </div>
 
+      <Section icon="clipboard" title="Om ärendet">
+        <div className="panel pad">
+          <dl className="facts">
+            <div>
+              <dt>
+                <Icon name="map-pin" size={14} />
+                Plats
+              </dt>
+              <dd>{report.location || "—"}</dd>
+            </div>
+
+            <div>
+              <dt>
+                <Icon name="shield" size={14} />
+                Hanteras av
+              </dt>
+              <dd style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {report.admin ? (
+                  <>
+                    <Avatar
+                      name={report.admin.full_name}
+                      src={face(report.admin.avatar_url)}
+                      size={26}
+                      admin
+                    />
+                    {report.admin.full_name ?? "En administratör"}
+                  </>
+                ) : (
+                  "Ingen än"
+                )}
+              </dd>
+            </div>
+
+            {report.admin_accepted_at && (
+              <div>
+                <dt>
+                  <Icon name="clock" size={14} />
+                  Taget
+                </dt>
+                <dd>{formatDateTime(report.admin_accepted_at)}</dd>
+              </div>
+            )}
+
+            {report.resolved_at && (
+              <div>
+                <dt>
+                  <Icon name="check" size={14} />
+                  Avslutat
+                </dt>
+                <dd>{formatDateTime(report.resolved_at)}</dd>
+              </div>
+            )}
+
+            {(report.engagement_id || report.post_id) && (
+              <div>
+                <dt>Gäller</dt>
+                <dd>{report.engagement_id ? "En aktivitet" : "Ett inlägg"} i appen</dd>
+              </div>
+            )}
+
+            {chat?.id && (
+              <div>
+                <dt>
+                  <Icon name="chat" size={14} />
+                  Chatt
+                </dt>
+                <dd>
+                  <Link href={withScope(`/chattar/${chat.id}`, scope, user)}>
+                    Öppna ärendechatten
+                  </Link>
+                </dd>
+              </div>
+            )}
+          </dl>
+        </div>
+      </Section>
+
       {paths.length > 0 && (
-        <div className="section">
-          <h2>
-            <span className="mark">
-            <Icon name="image" size={16} />
-          </span>
-            Bilder ({paths.length})
-          </h2>
-          {signed.length === 0 ? (
-            <div className="empty">Bilderna kunde inte visas här. De syns i appen.</div>
+        <Section icon="image" title="Bilder" count={paths.length}>
+          {signedImages.length === 0 ? (
+            <Empty icon="image">Bilderna kunde inte visas här. De syns i appen.</Empty>
           ) : (
             <div className="gallery">
-              {signed.map((image) => (
+              {signedImages.map((image) => (
                 <a key={image.path} href={image.url} target="_blank" rel="noreferrer">
                   {/* eslint-disable-next-line @next/next/no-img-element -- a signed, short-lived
                       Supabase URL cannot be optimised by next/image without allow-listing a host
@@ -187,20 +231,14 @@ export default async function ReportDetail({
               ))}
             </div>
           )}
-        </div>
+        </Section>
       )}
 
-      <div className="section">
-        <h2>
-          <span className="mark">
-            <Icon name="refresh" size={16} />
-          </span>
-          Åtgärder
-        </h2>
-        <p className="hint">
-          Samma steg som i appen: ta ärendet, lös det, eller skriv av det om det inte är något att
-          göra. Allt syns för den som anmälde.
-        </p>
+      <Section
+        icon="refresh"
+        title="Åtgärder"
+        hint="Samma steg som i appen, och allt syns för den som anmälde."
+      >
         <div className="btn-row">
           {open && !mine && (
             <form action={takeReport}>
@@ -243,7 +281,7 @@ export default async function ReportDetail({
             </form>
           )}
         </div>
-      </div>
+      </Section>
     </>
   );
 }

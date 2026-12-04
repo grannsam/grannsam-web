@@ -7,6 +7,7 @@ import { formatDate, formatDateTime } from "@/lib/portal/format";
 import { signStored } from "@/lib/portal/storage";
 import { Alert } from "../../Alert";
 import { Avatar, Icon } from "../../Icon";
+import { Section } from "../../Section";
 import { MemberStateChips, RoleChip } from "../../Chips";
 import {
   approveMember,
@@ -93,13 +94,14 @@ export default async function MemberDetail({
       </Link>
 
       <div className="page-head">
-        <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 16, alignItems: "center", minWidth: 0 }}>
           <Avatar
             name={member.full_name ?? member.username}
-            src={member.avatar_url ? avatars.get(member.avatar_url) : null}
+            src={member.avatar_url ? (avatars.get(member.avatar_url) ?? null) : null}
             size={62}
+            admin={member.is_admin}
           />
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h1>{member.full_name ?? member.username ?? "Namnlös"}</h1>
             <p className="lede" style={{ margin: 0 }}>
               <RoleChip isSuperAdmin={member.is_super_admin} isAdmin={member.is_admin} />
@@ -120,64 +122,72 @@ export default async function MemberDetail({
 
       <div className="panel pad">
         <dl className="facts">
-          <dt>
-            <Icon name="shield" size={15} />
-            Behörighet
-          </dt>
-          <dd>
-            {member.is_super_admin
-              ? "Grannsams personal — ser och ändrar alla föreningar"
-              : member.is_admin
-                ? "Kan skriva anslag, hantera ärenden och medlemmar i den här föreningen"
-                : "Vanlig medlem — har ingen åtkomst till portalen"}
-          </dd>
+          <div>
+            <dt>
+              <Icon name="shield" size={14} />
+              Behörighet
+            </dt>
+            <dd>
+              {member.is_super_admin
+                ? "Grannsams personal — ser och ändrar alla föreningar"
+                : member.is_admin
+                  ? "Styrelsen — anslag, ärenden och medlemmar i den här föreningen"
+                  : "Vanlig medlem — ingen åtkomst till portalen"}
+            </dd>
+          </div>
 
-          <dt>
-            <Icon name="check" size={15} />
-            Status
-          </dt>
-          <dd>
-            {member.admin_confirmation_result === null
-              ? "Väntar på beslut"
-              : member.admin_confirmation_result
-                ? "Godkänd"
-                : "Nekad"}
-            {member.admin_confirmation_result_at
-              ? ` · ${formatDateTime(member.admin_confirmation_result_at)}`
-              : ""}
-            {member.decided_by?.full_name ? ` av ${member.decided_by.full_name}` : ""}
-          </dd>
+          <div>
+            <dt>
+              <Icon name="check" size={14} />
+              Status
+            </dt>
+            <dd>
+              {member.admin_confirmation_result === null
+                ? "Väntar på beslut"
+                : member.admin_confirmation_result
+                  ? "Godkänd"
+                  : "Nekad"}
+              {member.admin_confirmation_result_at
+                ? ` · ${formatDateTime(member.admin_confirmation_result_at)}`
+                : ""}
+              {member.decided_by?.full_name ? ` av ${member.decided_by.full_name}` : ""}
+            </dd>
+          </div>
 
           {member.admin_banned && (
-            <>
+            <div>
               <dt>
-                <Icon name="ban" size={15} />
+                <Icon name="ban" size={14} />
                 Avstängd
               </dt>
               <dd>
                 {formatDateTime(member.admin_banned_at)}
                 {member.banned_by?.full_name ? ` av ${member.banned_by.full_name}` : ""}
               </dd>
-            </>
+            </div>
           )}
 
-          <dt>
-            <Icon name="mail" size={15} />
-            E-post
-          </dt>
-          <dd>{contact?.email ?? "—"}</dd>
+          <div>
+            <dt>
+              <Icon name="mail" size={14} />
+              E-post
+            </dt>
+            <dd>{contact?.email ?? "—"}</dd>
+          </div>
 
-          <dt>
-            <Icon name="clock" size={15} />
-            Medlem sedan
-          </dt>
-          <dd>{formatDate(member.created_at)}</dd>
+          <div>
+            <dt>
+              <Icon name="clock" size={14} />
+              Medlem sedan
+            </dt>
+            <dd>{formatDate(member.created_at)}</dd>
+          </div>
 
           {member.bio && (
-            <>
+            <div className="wide">
               <dt>Presentation</dt>
               <dd className="prose">{member.bio}</dd>
-            </>
+            </div>
           )}
         </dl>
       </div>
@@ -186,24 +196,19 @@ export default async function MemberDetail({
         <div className="notice">
           <Icon name="shield" size={18} />
           <div>
-          <strong>Din egen profil</strong>
-          Behörighet och avstängning kan inte ändras på dig själv — varken här eller i appen. Det är
-          databasen som vägrar, inte portalen, så en administratör kan aldrig låsa ut sig själv eller
-          befordra sig själv. Be en kollega i styrelsen, eller Grannsams personal.
+            <strong>Din egen profil</strong>
+            Behörighet och avstängning kan inte ändras på dig själv — varken här eller i appen. Det
+            är databasen som vägrar, inte portalen, så en administratör kan aldrig låsa ut sig själv
+            eller befordra sig själv. Be en kollega i styrelsen, eller Grannsams personal.
           </div>
         </div>
       ) : (
         <>
-          <div className="section">
-            <h2>
-              <span className="mark">
-            <Icon name="check" size={16} />
-          </span>
-              Medlemskap
-            </h2>
-            <p className="hint">
-              Beslutet syns i appen och avgör om kontot räknas som en godkänd medlem i föreningen.
-            </p>
+          <Section
+            icon="check"
+            title="Medlemskap"
+            hint="Beslutet syns i appen och avgör om kontot räknas som en godkänd medlem."
+          >
             <div className="btn-row">
               {member.admin_confirmation_result !== true && (
                 <form action={approveMember}>
@@ -236,19 +241,13 @@ export default async function MemberDetail({
                 </form>
               )}
             </div>
-          </div>
+          </Section>
 
-          <div className="section">
-            <h2>
-              <span className="mark">
-            <Icon name="shield" size={16} />
-          </span>
-              Administratör
-            </h2>
-            <p className="hint">
-              En administratör kan skriva anslag, hantera ärenden och hantera medlemmar — i den här
-              portalen och i appen.
-            </p>
+          <Section
+            icon="shield"
+            title="Administratör"
+            hint="En administratör kan skriva anslag och hantera ärenden och medlemmar — här och i appen."
+          >
             <div className="btn-row">
               {member.is_admin ? (
                 <form action={removeAdmin}>
@@ -270,19 +269,13 @@ export default async function MemberDetail({
                 </form>
               )}
             </div>
-          </div>
+          </Section>
 
-          <div className="section">
-            <h2>
-              <span className="mark">
-            <Icon name="ban" size={16} />
-          </span>
-              Avstängning
-            </h2>
-            <p className="hint">
-              En avstängd medlem kan inte längre delta i föreningen i appen, och släpps inte in i den
-              här portalen ens som administratör.
-            </p>
+          <Section
+            icon="ban"
+            title="Avstängning"
+            hint="En avstängd medlem kan inte delta i föreningen i appen, och släpps inte in här ens som administratör."
+          >
             <div className="btn-row">
               {member.admin_banned ? (
                 <form action={unbanMember}>
@@ -304,24 +297,23 @@ export default async function MemberDetail({
                 </form>
               )}
             </div>
-          </div>
+          </Section>
 
           {user.isSuperAdmin && (
-            <div className="section">
-              <h2>
-              <span className="mark">
-            <Icon name="shield" size={16} />
-          </span>
-              Grannsams personal
-            </h2>
-              <p className="hint">
-                Superadmin ser och ändrar alla föreningar. Ge det bara till Grannsams egen personal.
-              </p>
+            <Section
+              icon="shield"
+              title="Grannsams personal"
+              hint="Superadmin ser och ändrar alla föreningar. Ge det bara till Grannsams egen personal."
+            >
               <div className="btn-row">
                 <form action={setSuperAdmin}>
                   {idField}
                   {scopeField}
-                  <input type="hidden" name="grant" value={member.is_super_admin ? "false" : "true"} />
+                  <input
+                    type="hidden"
+                    name="grant"
+                    value={member.is_super_admin ? "false" : "true"}
+                  />
                   <button
                     type="submit"
                     className={member.is_super_admin ? "btn destructive" : "btn secondary"}
@@ -331,16 +323,16 @@ export default async function MemberDetail({
                   </button>
                 </form>
               </div>
-            </div>
+            </Section>
           )}
 
           <div className="notice">
             <Icon name="trash" size={18} />
             <div>
-            <strong>Radera konto</strong>
-            Konton raderas inte härifrån. Radering går genom <code>delete-account</code>, eftersom
-            ett konto hänger ihop med grannarnas inlägg, aktiviteter och chattar — en radering i
-            databasen tar med sig mer än medlemmen. Se <code>docs/security.md</code> i appens repo.
+              <strong>Radera konto</strong>
+              Konton raderas inte härifrån. Radering går genom <code>delete-account</code>, eftersom
+              ett konto hänger ihop med grannarnas inlägg, aktiviteter och chattar — en radering i
+              databasen tar med sig mer än medlemmen. Se <code>docs/security.md</code> i appens repo.
             </div>
           </div>
         </>

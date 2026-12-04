@@ -90,8 +90,13 @@ export default async function SignedInLayout({ children }: { children: React.Rea
     <div className="portal-shell">
       <aside className="portal-sidebar">
         <div className="portal-brand">
-          <strong>Grannsam</strong>
-          <span>Admin</span>
+          <span className="dot" aria-hidden="true">
+            G
+          </span>
+          <span className="words">
+            <strong>Grannsam</strong>
+            <span>Adminportal</span>
+          </span>
         </div>
 
         <PortalNav items={items} />
@@ -102,6 +107,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
               name={user.fullName}
               src={user.avatarUrl ? avatars.get(user.avatarUrl) : null}
               size={36}
+              admin
             />
             <div>
               <div className="name">{user.fullName ?? user.email ?? "Inloggad"}</div>

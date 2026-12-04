@@ -39,7 +39,11 @@ async function openAction(form: FormData) {
   const detailPath = withScope(`${LIST}/${memberId}`, scope, user);
   const listPath = withScope(LIST, scope, user);
   const supabase = await portalSupabase();
-  return { user, scope, memberId, detailPath, listPath, supabase, valid: UUID.test(memberId) };
+  // Where to land afterwards. A decision taken from the *list* must come back to the list: an admin
+  // working through eleven new neighbours should not be thrown into eleven detail pages. Anything
+  // other than the literal "lista" returns to the member, which is what a detail-page form wants.
+  const backPath = text(form, "retur") === "lista" ? listPath : detailPath;
+  return { user, scope, memberId, detailPath, listPath, backPath, supabase, valid: UUID.test(memberId) };
 }
 
 async function applyUpdate(
@@ -51,10 +55,10 @@ async function applyUpdate(
   const ctx = await openAction(form);
   if (!ctx.valid) return failWith(ctx.listPath, "saknas");
   if (!options.allowSelf && ctx.memberId === ctx.user.id) {
-    return failWith(ctx.detailPath, "egen-profil");
+    return failWith(ctx.backPath, "egen-profil");
   }
   if (options.superOnly && !ctx.user.isSuperAdmin) {
-    return failWith(ctx.detailPath, "ej-behorig");
+    return failWith(ctx.backPath, "ej-behorig");
   }
 
   const { data, error } = await ctx.supabase
@@ -66,13 +70,13 @@ async function applyUpdate(
   if (error) {
     // 42501 is the guard trigger or a policy refusing. Either way: not permitted, not "broken".
     const code = (error as { code?: string }).code;
-    return failWith(ctx.detailPath, code === "42501" ? "ej-behorig" : "fel", error);
+    return failWith(ctx.backPath, code === "42501" ? "ej-behorig" : "fel", error);
   }
   if (!data || data.length === 0) return failWith(ctx.listPath, "saknas");
 
   revalidatePath(LIST);
   revalidatePath(`${LIST}/${ctx.memberId}`);
-  succeed(ctx.detailPath, okCode);
+  succeed(ctx.backPath, okCode);
 }
 
 export async function approveMember(form: FormData) {

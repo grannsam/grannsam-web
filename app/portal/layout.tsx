@@ -1,28 +1,32 @@
 import type { Metadata } from "next";
-import { Inria_Serif, Roboto } from "next/font/google";
+import { Bricolage_Grotesque, Manrope } from "next/font/google";
 import "./portal.css";
 
 /**
- * Typography follows the APP, not the marketing site. `src/styles/palette.ts` in the app repo sets
- * Inria Serif as both header and body face and Roboto Medium for H1; the app's own text is system
- * sans in practice. So: Inria Serif for headings, where it carries the brand, and Roboto for body
- * and UI, where a serif at 14px in a dense table is simply harder to read.
+ * Typography is **grannsam.nu's**, not the app's.
  *
- * The marketing site's Bricolage Grotesque was here before and is deliberately gone. An admin who
- * switches between the app and this portal all day should feel one product; the public site is a
- * different audience and may look different.
+ * This was the other way round and it was wrong. The app declares `Inria Serif` and `Roboto` in
+ * `src/styles/palette.ts` because those are what a React Native bundle can rely on — Roboto is
+ * Android's system face. Copying them onto the web gave the portal the single dullest pairing
+ * available, and dull was exactly the complaint.
+ *
+ * The brand's *web* voice already exists and is distinctive: `public/assets/css/output.css` in this
+ * repo sets Bricolage Grotesque for every heading on grannsam.nu and Manrope for its body text. The
+ * portal is a web surface, so it speaks in that voice — an admin who has seen the marketing site or
+ * the signup flow arrives somewhere that looks like the same company.
+ *
+ * Two faces, no more. Display carries headings, numbers and the brand; Manrope carries everything
+ * that has to be read at 13–15px, which a display face never does well.
  */
-const inria = Inria_Serif({
+const display = Bricolage_Grotesque({
   subsets: ["latin"],
   display: "swap",
-  weight: ["400", "700"],
-  variable: "--font-heading",
+  variable: "--font-display",
 });
 
-const roboto = Roboto({
+const sans = Manrope({
   subsets: ["latin"],
   display: "swap",
-  weight: ["400", "500", "700"],
   variable: "--font-body",
 });
 
@@ -38,7 +42,7 @@ export const metadata: Metadata = {
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`portal-root ${inria.variable} ${roboto.variable}`}>
+    <div className={`portal-root ${display.variable} ${sans.variable}`}>
       {children}
     </div>
   );

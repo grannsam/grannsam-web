@@ -33,11 +33,10 @@ export default async function LoginPage({
   return (
     <div className="auth-wrap">
       <div className="auth-card">
-        <div className="logo">
-          <Icon name="shield" size={27} />
+        <div className="logo" aria-hidden="true">
+          G
         </div>
-        <div className="mark">Grannsam</div>
-        <h1>Adminportalen</h1>
+        <h1>Grannsam Adminportal</h1>
         <p>För föreningens styrelse och Grannsams personal.</p>
 
         {message && (

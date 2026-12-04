@@ -6,7 +6,7 @@ import { markChatRead } from "@/lib/portal/chat-read";
 import { signStored } from "@/lib/portal/storage";
 import { formatDateTime } from "@/lib/portal/format";
 import { Alert } from "../../Alert";
-import { Avatar, Icon } from "../../Icon";
+import { Avatar, AvatarStack, Icon } from "../../Icon";
 import { sendChatMessage } from "../actions";
 import { DELETED_SENTINEL, contextLabel } from "../chat";
 
@@ -21,7 +21,7 @@ interface Row {
   message_type: string | null;
   is_system_message: boolean | null;
   metadata: Record<string, unknown> | null;
-  sender: { full_name: string | null; avatar_url: string | null } | null;
+  sender: { full_name: string | null; avatar_url: string | null; is_admin: boolean | null } | null;
 }
 
 export default async function ChatDetail({
@@ -56,9 +56,23 @@ export default async function ChatDetail({
     .maybeSingle();
   const canWrite = Boolean(participation);
 
+  // Who else is in the room. The header used to name the thread and nothing more, which on a
+  // support chat meant an admin could not tell whose problem they were about to answer.
+  const { data: participantRows } = await supabase
+    .from("chat_participants")
+    .select("user_id, user:user_id (full_name, avatar_url, is_admin)")
+    .eq("chat_id", id);
+  const others = ((participantRows ?? []) as unknown as {
+    user_id: string;
+    user: { full_name: string | null; avatar_url: string | null; is_admin: boolean | null } | null;
+  }[]).filter((row) => row.user_id !== user.id);
+
   const { data, error } = await supabase
     .from("messages")
-    .select("id, created_at, sender_id, message, message_type, is_system_message, metadata, sender:sender_id (full_name, avatar_url)")
+    .select(
+      `id, created_at, sender_id, message, message_type, is_system_message, metadata,
+       sender:sender_id (full_name, avatar_url, is_admin)`,
+    )
     .eq("chat_id", id)
     // Newest 400, then reversed for display. Ordering ascending with a limit would have fetched the
     // OLDEST 400 — on a long thread that shows the beginning of a conversation and hides the reply
@@ -84,10 +98,10 @@ export default async function ChatDetail({
     }
   }
 
-  const senderAvatars = await signStored(
-    "avatars",
-    messages.map((m) => m.sender?.avatar_url ?? null),
-  );
+  const senderAvatars = await signStored("avatars", [
+    ...messages.map((m) => m.sender?.avatar_url ?? null),
+    ...others.map((row) => row.user?.avatar_url ?? null),
+  ]);
 
   // Marking read is a write during a render, which is why the list links set prefetch={false}:
   // without that, hovering a row would mark it read. Opening the thread is the deliberate act.
@@ -101,13 +115,31 @@ export default async function ChatDetail({
       </Link>
 
       <div className="page-head">
-        <div>
-          <h1>{chat.title || contextLabel(chat.context_type)}</h1>
-          <p className="lede">
-            <span className="badge grey">{contextLabel(chat.context_type)}</span>
-            {chat.status === "resolved" ? <span className="badge grey"> Arkiverad</span> : null}{" "}
-            Startad {formatDateTime(chat.created_at)}.
-          </p>
+        <div style={{ display: "flex", gap: 16, alignItems: "center", minWidth: 0 }}>
+          {others.length > 0 && (
+            <AvatarStack
+              on="surface"
+              size={44}
+              max={3}
+              faces={others.map((row) => ({
+                name: row.user?.full_name ?? null,
+                src: row.user?.avatar_url ? (senderAvatars.get(row.user.avatar_url) ?? null) : null,
+                admin: Boolean(row.user?.is_admin),
+              }))}
+            />
+          )}
+          <div style={{ minWidth: 0 }}>
+            <h1>
+              {chat.title ||
+                (others.length === 1 ? others[0].user?.full_name : null) ||
+                contextLabel(chat.context_type)}
+            </h1>
+            <p className="lede" style={{ margin: 0 }}>
+              <span className="badge grey">{contextLabel(chat.context_type)}</span>
+              {chat.status === "resolved" && <span className="badge grey">Arkiverad</span>}
+              <span>{formatDateTime(chat.created_at)}</span>
+            </p>
+          </div>
         </div>
       </div>
 
@@ -149,6 +181,7 @@ export default async function ChatDetail({
                           : null
                       }
                       size={30}
+                      admin={Boolean(message.sender?.is_admin)}
                     />
                   )}
                   <div className="bubble">

@@ -5,6 +5,7 @@ import { portalSupabase } from "@/lib/portal/supabase";
 import { formatDate } from "@/lib/portal/format";
 import { Alert } from "../Alert";
 import { Icon } from "../Icon";
+import { Empty, Section } from "../Section";
 import { createCommunity, updateCommunity } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -63,32 +64,25 @@ export default async function ForeningarPage({
 
       <Alert searchParams={params} />
 
-      <div className="section" style={{ marginTop: 0 }}>
-        <h2>
-          <span className="mark">
-            <Icon name="building" size={16} />
-          </span>
-          Alla föreningar <span className="badge grey">{communities.length}</span>
-        </h2>
+      <Section icon="building" title="Alla föreningar" count={communities.length}>
         {communities.length === 0 ? (
-          <div className="empty">Inga föreningar än.</div>
+          <Empty icon="building">Inga föreningar än.</Empty>
         ) : (
           <ul className="stack">
             {communities.map((community) => (
               <li key={community.id} className="tile">
                 <span className="lead" aria-hidden="true">
-                  <Icon name="building" size={19} />
+                  <Icon name="building" size={20} />
                 </span>
                 <div className="grow">
                   <div className="title">{community.name}</div>
                   <div className="meta">
                     <Icon name="map-pin" size={14} />
                     {community.postcode ?? "—"}
-                    <span aria-hidden="true">·</span>
-                    <Icon name="users" size={14} />
+                    <span className="dot" aria-hidden="true">·</span>
                     {counts.get(community.id) ?? 0} medlemmar
-                    <span aria-hidden="true">·</span>
-                    {formatDate(community.created_at)}
+                    <span className="dot" aria-hidden="true">·</span>
+                    sedan {formatDate(community.created_at)}
                   </div>
                 </div>
                 <div className="actions">
@@ -109,19 +103,14 @@ export default async function ForeningarPage({
             ))}
           </ul>
         )}
-      </div>
+      </Section>
 
       {selected && (
-        <div className="section">
-          <h2>
-            <span className="mark">
-            <Icon name="pencil" size={16} />
-          </span>
-            Ändra {selected.name}
-          </h2>
-          <p className="hint">
-            Namnet syns överallt i appen. Rubrik och text visas på föreningens egen sida.
-          </p>
+        <Section
+          icon="pencil"
+          title={`Ändra ${selected.name}`}
+          hint="Namnet syns överallt i appen. Rubrik och text visas på föreningens egen sida."
+        >
           <div className="panel pad">
             <form action={updateCommunity} className="form">
               <input type="hidden" name="id" value={selected.id} />
@@ -135,13 +124,15 @@ export default async function ForeningarPage({
               </div>
             </form>
           </div>
-        </div>
+        </Section>
       )}
 
       <div className="section">
         <details className="disclosure">
           <summary>
-            <Icon name="plus" size={18} className="marker" />
+            <span className="marker" aria-hidden="true">
+              <Icon name="plus" size={17} />
+            </span>
             Lägg upp en ny förening
           </summary>
           <div className="body">

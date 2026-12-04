@@ -261,42 +261,83 @@ admin came to read, while still looking like a complete chat.
 
 ## Looking like the app
 
-The first version matched the app's colours and then looked nothing like it, because colour was
-never the difference. The app composes **separate floating cards** — `borderRadius: 10`,
-`shadowOffset {0,2}`, `shadowOpacity 0.1`, `shadowRadius 3`, `marginBottom: 12`, and no border at
-all — while the portal was rendering bordered panels divided by hairlines. That is a spreadsheet,
-and it read as one.
+Three passes, and each one was wrong in a way worth writing down.
 
-What changed, and what to keep doing:
+The first matched the app's **colours** and then looked nothing like it, because colour was never
+the difference. The second fixed the shapes but kept the app's **fonts**, which on the web is the
+dullest pairing available. The third is the one described here.
+
+### Typography is grannsam.nu's, not the app's
+
+The app declares `Inria Serif` and `Roboto` in `src/styles/palette.ts`. Those are a React Native
+bundle's constraints — Roboto is Android's system face — not a brand decision, and copying them onto
+the web produced exactly the reaction you would expect: *fonts very dull*.
+
+The brand's **web** voice already exists in this repo. `public/assets/css/output.css` sets
+**Bricolage Grotesque** for every heading on grannsam.nu and **Manrope** for its body text. The
+portal is a web surface, so it speaks in that voice: display carries headings, the stat numbers and
+the brand mark; Manrope carries everything that has to be read at 13–15px, which a display face
+never does well. Two faces, no more.
+
+### Shapes are the app's, and that is where coherence actually comes from
+
+`features/inbox/components/ChatListCard.tsx` in the app repo sets out the rule at length and it is
+the single most useful thing to copy: **one visual per row, 40px, round.** An avatar when the row
+*is* a person; a tinted circle with an icon when the row is a kind of thing. Not two marks, not a
+rounded square, not an icon on a row whose whole page is already that one kind of thing.
 
 - **One card per row** (`.tile` inside `.stack`), floating on the `#FDFBF7` page with the app's
-  exact elevation, never a bordered table. `--lift` is that shadow translated to CSS.
-- **An icon on everything that has a name.** `Icon.tsx` mirrors the vocabulary the app uses through
-  `@expo/vector-icons` — pin, pencil, chevron-right, check-circle, close-circle, account-group,
-  chat, home-city, map-marker, email, shield-account, plus — by name, so the two surfaces label the
-  same thing with the same symbol. The glyphs are drawn from primitives rather than copied Material
-  path data: a mis-transcribed bezier renders as a smear that nobody catches in review, and these
-  are verifiable by reading. One `currentColor` stroke means an icon always matches the text beside
-  it, including inside a green nav row or a red button.
-- **Avatars, not just names.** `profiles.avatar_url` holds full **public**-object URLs
+  exact elevation (`shadowOffset {0,2}`, `shadowOpacity 0.1`, `shadowRadius 3` → `--lift`), never a
+  bordered table. A bordered table is a spreadsheet and reads as one.
+- **A 44px round `.lead`**, which is the app's 40px visual at desktop scale. It was a 12px rounded
+  square, and nothing in the app is one.
+- **Faces wherever there is a person.** The app's feed leads every post with the author's avatar
+  (`PostCard.tsx`), so the portal does the same: the **author** on an anslag row, the **reporter**
+  on an ärende row (with the owning admin's small face in the right rail, as on the app's own report
+  card), the **counterpart** on a chat row, the member on a member row, and the subject's face in
+  every detail page header. A clipboard icon on every row of a page called Ärenden said nothing.
+- **The app's admin ring.** `components/ui/Avatar.tsx` draws a `#FF9800` ring (`ADMIN_BADGE`) around
+  an admin's avatar. The portal draws the same ring, so a face already answers "is this someone from
+  the board" without a column saying so.
+- **Section headings are a hairline, not a block.** Icon, name, count, and a rule running out to the
+  right (`Section.tsx`). Four 28px tinted icon tiles per page made a list of things feel like a
+  form, and four paragraphs of explanatory prose under them was most of what "very text heavy"
+  meant. `hint` still exists and is used where an action has consequences — a ban, a role change —
+  not above a list whose heading already says what it holds.
+- **Badges are sentence case at 12px.** They were 11.5px upper-case with letter-spacing, which reads
+  as an enterprise dashboard. Nothing in the app shouts in capitals.
+- **Avatars need signing.** `profiles.avatar_url` holds full **public**-object URLs
   (`…/object/public/avatars/…`) while the `avatars` bucket is private — fetching one directly
   returns HTTP 400, measured 2026-12-04. That is not a bug: the app's `signedImageCache.ts` extracts
   the object path from whatever shape the stored value has and signs it, precisely so the buckets
   could go private without a data migration. `lib/portal/storage.ts` is the same extraction, one
   batched `createSignedUrls` per page, with initials in a tinted circle as the fallback.
-- **Pill buttons**, because the app's are, and a 999px radius next to a 10px card is the app's own
-  contrast.
+- **An icon vocabulary, not a set of decorations.** `Icon.tsx` mirrors the names the app uses
+  through `@expo/vector-icons` so the two surfaces label the same thing with the same symbol. The
+  glyphs are drawn from primitives rather than copied Material path data: a mis-transcribed bezier
+  renders as a smear nobody catches in review, and these are verifiable by reading. One
+  `currentColor` stroke means an icon always matches the text beside it, including inside a green
+  nav row or a red button.
+- **Pill buttons**, because the app's are, and a 999px radius next to a 14px card is the app's own
+  contrast. A row action with no room for a label is a round `.btn.icon` with the label in `title`.
 - **Forms stay shut until asked for.** "Skriv ett nytt anslag" and "Lägg upp en ny förening" are
-  `<details>` disclosures. An admin comes to these pages to read far more often than to write, and
-  a page that opens with an empty textarea reads as a form with a list attached rather than a
-  notice board you can add to. This was the single biggest reason the portal felt input-heavy.
-- **Nav badges count what is waiting**, not totals — members awaiting a decision, unclaimed
-  ärenden, unread chats. A total is decoration; these are the reason to click.
+  `<details>` disclosures. An admin comes to these pages to read far more often than to write, and a
+  page that opens with an empty textarea reads as a form with a list attached rather than a notice
+  board you can add to.
 
-Typography is Inria Serif for headings, which is what the app uses for its own, and Roboto for body
-and UI, because a serif at 14px in a dense list is simply harder to read. The marketing site's
-Bricolage Grotesque is deliberately gone: an admin who switches between the phone and this portal
-all day should feel one product.
+### Work, not just numbers
+
+Two changes that are UX rather than styling, and matter more than either:
+
+- **The dashboard opens with what is waiting, carrying the faces of the people it is waiting on** —
+  `.band`, in the app's cream, with an overlapping `AvatarStack` of the members awaiting a decision
+  and one button. It renders *only* when something is actually waiting: a permanent "allt är klart"
+  banner is furniture, an admin learns to stop seeing it, and then stops seeing it on the day it
+  says something else.
+- **A decision is taken where it is read.** Approve and reject are buttons on the pending member's
+  own row. `medlemmar/actions.ts` grew one form field for this, `retur=lista`: a decision taken from
+  the list returns to the list, anything else returns to the member. An admin with eleven new
+  neighbours should not open and come back eleven times.
 
 ### Greys, and why there are three of them
 
@@ -311,20 +352,28 @@ to read, correctly. The app's palette already carries darker greys, so:
 | `--icon-faint` | `#a8aab5` | n/a | decorative icons only, never text, where contrast minimums do not apply |
 
 The rule worth keeping: a grey that passes on a card does not necessarily pass on the page. The page
-is `#FDFBF7`, not white, and that costs about 0.15:1 — enough to push `#757575` under the line.
+is `#FDFBF7`, not white, and that costs about 0.15:1 — enough to push `#757575` under the line. The
+same arithmetic caught `#757575` on `--wash` (`#f6f6f6`) at 4.26:1, which is why the "Snart" pill
+uses `--muted`. Derived inks were measured too, not guessed: `--amber-ink` `#7a5600` is 6.18:1 on
+`--amber-bg`, `--danger-ink` `#a3241b` is 6.50:1 on `--danger-bg`, and the band's body text is
+6.70:1 on cream.
 
 ### What makes a list scannable
 
 Three things, and the absence of all three is what made the first version monotonous:
 
-1. **Every row has a leading anchor** — an avatar for a person, a tinted icon chip for anything
-   else. A row of pure text at a uniform height is the same shape as every other row.
-2. **The title carries weight.** 16px/600 against 14px body and 13px metadata. At 15px/500 the
-   three lines were nearly the same, which is what "everything blends in" means in practice.
-3. **An edge accent only when a row is not ordinary** — amber for an unclaimed ärende or a member
-   awaiting a decision, red for a banned member, green for a pinned anslag or an unread chat.
-   Scanning eighty members for the two that need a decision should not require reading any of them.
-   Accenting everything would be the same as accenting nothing.
+1. **Every row has a leading visual** — a face for a person, a tinted circle for anything else. A
+   row of pure text at a uniform height is the same shape as every other row.
+2. **The title carries weight.** 17px/500 against 14.5px body and 13px metadata, bold only when
+   something is unread — which is the app's own rule, half a step up because a desktop row is wider.
+3. **An edge accent only when a row is not ordinary** — a 3px rounded tick, amber for an unclaimed
+   ärende or a member awaiting a decision, red for a banned member, green for a pinned anslag or an
+   unread chat. Scanning eighty members for the two that need a decision should not require reading
+   any of them, and accenting everything would be the same as accenting nothing.
+
+Two smaller ones: the right rail puts the time above a mark (the app's `ChatListCard` rightColumn),
+and an ärende with a photograph shows the photograph at 54px — a flooded garage and a dead bulb are
+not the same row, and no amount of text makes them look different.
 
 ### Role chips
 
@@ -333,7 +382,8 @@ list where telling them apart is the point. Now: **solid green for staff**, the 
 powerful thing on the page; **outlined green, labelled "Styrelse", for a förening admin**; and
 nothing at all for a plain member, because a chip on every row is the same as no chips. They live
 in `Chips.tsx` and are rendered from there in both the list and the detail page, so they cannot
-drift apart again.
+drift apart again. On dev that renders as 2 solid, 4 outlined and 3 bare rows out of 8 — three
+distinguishable states, which is the whole point.
 
 ## Verified against dev
 
@@ -354,9 +404,19 @@ HS256 token-minting the app's `tests/rls` suite uses:
 - **Every page rendered for real**, not merely compiled. Signed out, the pages redirect before
   rendering, so a 307 proves the gate and nothing else — a broken JSX tree would never show. The
   same minted token was wrapped in the session cookie `@supabase/ssr` writes (`base64-` +
-  base64url JSON under `sb-<ref>-auth-token`) and every page fetched: all 200, with the expected
-  icons, cards and avatars present, the read-only chat branch rendering for a non-participant, and
-  the "egen-profil" notice replacing the action buttons on one's own member page.
+  base64url JSON under `sb-<ref>-auth-token`) and every page fetched, list and detail: all 200, with
+  the read-only chat branch rendering for a non-participant and the "egen-profil" notice replacing
+  the action buttons on one's own member page. After the redesign the same check counts what
+  actually rendered rather than only the status code — faces, admin rings, both role-chip variants,
+  thumbnails, the waiting band. Count markers from the **attribute** form (`class="badge solid"`),
+  not a bare `badge solid`: the latter also matches the serialised RSC payload further down the
+  document and inflates every number.
+- **The one query a rendered page could not reach.** The dev test profile is in no chats, so
+  `/chattar` rendered its empty state and the participant join never ran. Both of the chat list's
+  queries were then run directly against PostgREST as a user who does have chats: 2 chats, 3
+  participant rows, the profile embed resolving on all three, and one chat reducing to exactly one
+  counterpart — the case that renders a face instead of a tinted mark. Read-only; nothing was
+  written and no notification could fire.
 
 The scripts are not in the repo. They mint a user token from `SUPABASE_JWT_SECRET`, which is a
 test-only capability and does not belong next to production code; `tests/rls/clients.ts` in the app

@@ -7,7 +7,9 @@ import { signStored } from "@/lib/portal/storage";
 import { Alert } from "../Alert";
 import { CommunityPicker } from "../CommunityPicker";
 import { Avatar, Icon } from "../Icon";
+import { Empty, Section } from "../Section";
 import { MemberStateChips, RoleChip, memberAccent } from "../Chips";
+import { approveMember, rejectMember } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Medlemmar" };
@@ -57,6 +59,7 @@ export default async function MedlemmarPage({
     .filter((m) => m.admin_confirmation_result === true)
     .sort((a, b) => Number(b.is_admin) - Number(a.is_admin));
   const rejected = members.filter((m) => m.admin_confirmation_result === false);
+  const board = approved.filter((m) => m.is_admin).length;
 
   // One signing request for the whole page. avatar_url holds public URLs for a private bucket, so
   // it has to be signed to render at all — see lib/portal/storage.ts.
@@ -68,7 +71,7 @@ export default async function MedlemmarPage({
         <div>
           <h1>Medlemmar</h1>
           <p className="lede">
-            {scope.communityName ?? "Föreningen"} · {members.length} konton
+            {scope.communityName ?? "Föreningen"} · {members.length} konton, varav {board} i styrelsen
           </p>
         </div>
         <CommunityPicker scope={scope} action="/medlemmar" />
@@ -76,21 +79,66 @@ export default async function MedlemmarPage({
 
       <Alert searchParams={params} />
 
-      <Group
-        title="Väntar på beslut"
+      {/* Decided here, not on a detail page. The decision needs a name and a face, both of which
+          are already on the row, and an admin with eleven new neighbours should not have to open
+          and come back eleven times. */}
+      <Section
         icon="clock"
-        hint="Nya konton som ingen i styrelsen har godkänt eller nekat än."
-        members={pending}
-        avatars={avatars}
-        scope={scope}
-        isSuper={user.isSuperAdmin}
-        emptyText="Inga konton väntar på beslut."
-      />
+        title="Väntar på beslut"
+        count={pending.length}
+        hint={pending.length > 0 ? "Godkänn eller neka direkt härifrån." : undefined}
+      >
+        {pending.length === 0 ? (
+          <Empty icon="check">Inga konton väntar på beslut.</Empty>
+        ) : (
+          <ul className="stack">
+            {pending.map((member) => (
+              <li key={member.id} className="tile accent-amber">
+                <Avatar
+                  name={member.full_name ?? member.username}
+                  src={member.avatar_url ? (avatars.get(member.avatar_url) ?? null) : null}
+                  admin={member.is_admin}
+                />
+                <div className="grow">
+                  <div className="title">
+                    <Link href={detailHref(member.id, scope, user.isSuperAdmin)}>
+                      {member.full_name ?? member.username ?? "Namnlös"}
+                    </Link>
+                  </div>
+                  <div className="meta">Ansökte {formatDate(member.created_at)}</div>
+                </div>
+                <div className="actions">
+                  <form action={approveMember}>
+                    <input type="hidden" name="id" value={member.id} />
+                    <input type="hidden" name="retur" value="lista" />
+                    {user.isSuperAdmin && scope.communityId && (
+                      <input type="hidden" name="forening" value={scope.communityId} />
+                    )}
+                    <button type="submit" className="btn small">
+                      <Icon name="check" />
+                      Godkänn
+                    </button>
+                  </form>
+                  <form action={rejectMember}>
+                    <input type="hidden" name="id" value={member.id} />
+                    <input type="hidden" name="retur" value="lista" />
+                    {user.isSuperAdmin && scope.communityId && (
+                      <input type="hidden" name="forening" value={scope.communityId} />
+                    )}
+                    <button type="submit" className="btn secondary small icon" title="Neka ansökan" aria-label="Neka ansökan">
+                      <Icon name="cross" />
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
 
       <Group
         title="Medlemmar"
         icon="users"
-        hint="Godkända konton. Administratörer först."
         members={approved}
         avatars={avatars}
         scope={scope}
@@ -102,7 +150,7 @@ export default async function MedlemmarPage({
         <Group
           title="Nekade"
           icon="cross"
-          hint="Konton som nekats. Beslutet kan återställas."
+          hint="Beslutet kan återställas inifrån medlemmen."
           members={rejected}
           avatars={avatars}
           scope={scope}
@@ -112,6 +160,12 @@ export default async function MedlemmarPage({
       )}
     </>
   );
+}
+
+function detailHref(id: string, scope: Scope, isSuper: boolean): string {
+  return isSuper && scope.communityId
+    ? `/medlemmar/${id}?forening=${scope.communityId}`
+    : `/medlemmar/${id}`;
 }
 
 function Group({
@@ -126,7 +180,7 @@ function Group({
 }: {
   title: string;
   icon: string;
-  hint: string;
+  hint?: string;
   members: Member[];
   avatars: Map<string, string>;
   scope: Scope;
@@ -134,33 +188,21 @@ function Group({
   emptyText: string;
 }) {
   return (
-    <div className="section">
-      <h2>
-        <span className="mark">
-          <Icon name={icon} size={16} />
-        </span>
-        {title}
-        {members.length > 0 && <span className="badge grey">{members.length}</span>}
-      </h2>
-      <p className="hint">{hint}</p>
+    <Section icon={icon} title={title} count={members.length} hint={hint}>
       {members.length === 0 ? (
-        <div className="empty">{emptyText}</div>
+        <Empty icon={icon}>{emptyText}</Empty>
       ) : (
         <ul className="stack">
           {members.map((member) => (
             <li key={member.id}>
               <Link
                 className={`tile${memberAccent(member)}`}
-                href={
-                  isSuper && scope.communityId
-                    ? `/medlemmar/${member.id}?forening=${scope.communityId}`
-                    : `/medlemmar/${member.id}`
-                }
+                href={detailHref(member.id, scope, isSuper)}
               >
                 <Avatar
                   name={member.full_name ?? member.username}
-                  src={member.avatar_url ? avatars.get(member.avatar_url) : null}
-                  size={42}
+                  src={member.avatar_url ? (avatars.get(member.avatar_url) ?? null) : null}
+                  admin={member.is_admin}
                 />
                 <div className="grow">
                   <div className="title">
@@ -171,10 +213,7 @@ function Group({
                       decision={member.admin_confirmation_result}
                     />
                   </div>
-                  <div className="meta">
-                    <Icon name="clock" size={14} />
-                    Medlem sedan {formatDate(member.created_at)}
-                  </div>
+                  <div className="meta">Medlem sedan {formatDate(member.created_at)}</div>
                 </div>
                 <span className="chev">
                   <Icon name="chevron" size={20} />
@@ -184,6 +223,6 @@ function Group({
           ))}
         </ul>
       )}
-    </div>
+    </Section>
   );
 }

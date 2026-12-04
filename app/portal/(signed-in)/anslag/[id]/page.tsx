@@ -5,7 +5,9 @@ import { portalSupabase } from "@/lib/portal/supabase";
 import { resolveScope, withScope } from "@/lib/portal/scope";
 import { formatDateTime } from "@/lib/portal/format";
 import { Alert } from "../../Alert";
-import { Icon } from "../../Icon";
+import { Avatar, Icon } from "../../Icon";
+import { Section } from "../../Section";
+import { signStored } from "@/lib/portal/storage";
 import { deleteAnnouncement, updateAnnouncement } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +46,10 @@ export default async function AnslagDetail({
   const supabase = await portalSupabase();
   const { data, error } = await supabase
     .from("announcements")
-    .select("id, created_at, content, headline, pin, expiration_date, community_id, author:created_by (full_name)")
+    .select(
+      `id, created_at, content, headline, pin, expiration_date, community_id,
+       author:created_by (full_name, avatar_url, is_admin)`,
+    )
     .eq("id", id)
     .maybeSingle();
 
@@ -60,8 +65,10 @@ export default async function AnslagDetail({
     headline: string | null;
     pin: boolean;
     expiration_date: string | null;
-    author: { full_name: string | null } | null;
+    author: { full_name: string | null; avatar_url: string | null; is_admin: boolean | null } | null;
   };
+
+  const avatars = await signStored("avatars", [row.author?.avatar_url]);
 
   return (
     <>
@@ -69,13 +76,26 @@ export default async function AnslagDetail({
         <Icon name="back" size={16} />
         Alla anslag
       </Link>
-      <h1>Ändra anslag</h1>
-      <p className="lede">
-        Skapat av {row.author?.full_name ?? "okänd"} den {formatDateTime(row.created_at)}.
-      </p>
+      <div className="page-head">
+        <div style={{ display: "flex", gap: 16, alignItems: "center", minWidth: 0 }}>
+          <Avatar
+            name={row.author?.full_name ?? null}
+            src={row.author?.avatar_url ? (avatars.get(row.author.avatar_url) ?? null) : null}
+            size={52}
+            admin={Boolean(row.author?.is_admin)}
+          />
+          <div style={{ minWidth: 0 }}>
+            <h1>{row.headline ?? "Anslag"}</h1>
+            <p className="lede" style={{ margin: 0 }}>
+              {row.author?.full_name ?? "Okänd"} · {formatDateTime(row.created_at)}
+            </p>
+          </div>
+        </div>
+      </div>
 
       <Alert searchParams={query} />
 
+      <Section icon="pencil" title="Ändra anslaget">
       <div className="panel pad">
         <form action={updateAnnouncement} className="form">
           <input type="hidden" name="id" value={row.id} />
@@ -104,17 +124,9 @@ export default async function AnslagDetail({
           </div>
         </form>
       </div>
+      </Section>
 
-      <div className="section">
-        <h2>
-          <span className="mark">
-            <Icon name="trash" size={16} />
-          </span>
-          Ta bort
-        </h2>
-        <p className="hint">
-          Anslaget försvinner för alla i föreningen. Det går inte att ångra.
-        </p>
+      <Section icon="trash" title="Ta bort" hint="Anslaget försvinner för alla i föreningen. Det går inte att ångra.">
         <form action={deleteAnnouncement}>
           <input type="hidden" name="id" value={row.id} />
           {user.isSuperAdmin && scope.communityId && (
@@ -125,7 +137,7 @@ export default async function AnslagDetail({
             Ta bort anslaget
           </button>
         </form>
-      </div>
+      </Section>
     </>
   );
 }
