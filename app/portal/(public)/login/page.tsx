@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { PORTAL_PATHS } from "@/lib/portal/config";
 
 export const metadata = { title: "Logga in" };
@@ -32,12 +31,20 @@ export default async function LoginPage({
 
         {message && <div className="auth-error" role="alert">{message}</div>}
 
-        <Link className="btn" href={PORTAL_PATHS.bankidStart} prefetch={false}>
+        {/*
+          Plain anchors, not `next/link`. These targets are route handlers that answer with a
+          redirect to Criipto, i.e. another origin. A client-side navigation tries to fetch an RSC
+          payload from them first, that cross-origin fetch fails, and Next logs "Failed to fetch RSC
+          payload … Falling back to browser navigation" before doing what an anchor would have done
+          directly. `prefetch={false}` does not help: it suppresses the prefetch, not the fetch on
+          click. A full page load is the correct behaviour when leaving the app entirely.
+        */}
+        <a className="btn" href={PORTAL_PATHS.bankidStart}>
           Logga in med BankID
-        </Link>
-        <Link className="alt" href={`${PORTAL_PATHS.bankidStart}?metod=samma-enhet`} prefetch={false}>
+        </a>
+        <a className="alt" href={`${PORTAL_PATHS.bankidStart}?metod=samma-enhet`}>
           Använd BankID på den här enheten
-        </Link>
+        </a>
       </div>
     </div>
   );

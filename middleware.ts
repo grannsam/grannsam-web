@@ -11,8 +11,13 @@ const ALIAS_HOSTS = new Set(["grannsam.vercel.app"]);
  * root. Deploying it needs a DNS record and the domain added to this Vercel project — no second
  * project, no second repo.
  */
+const [PORTAL_HOSTNAME, PORTAL_PORT = ""] = PORTAL_HOST.toLowerCase().split(":");
+
+// `Host` carries a port in local development (`localhost:3000`) and the comparison below strips
+// it, so PORTAL_HOST must be reduced to the same shape or local dev can never match the portal.
+// The port is kept separately because `portalUrl()` needs it in the absolute `redirect_uri`.
 function isPortalHost(host: string): boolean {
-  return host === PORTAL_HOST;
+  return host === PORTAL_HOSTNAME;
 }
 
 /** Preview deployments have no portal subdomain, so the raw `/portal` path is left reachable there. */
@@ -52,7 +57,8 @@ export async function middleware(request: NextRequest) {
   // The portal must not also answer on the marketing host: one surface, one origin, one cookie jar.
   if (request.nextUrl.pathname.startsWith(PORTAL_BASE) && !isPreviewHost(host)) {
     const url = request.nextUrl.clone();
-    url.hostname = PORTAL_HOST;
+    url.hostname = PORTAL_HOSTNAME;
+    url.port = PORTAL_PORT;
     url.pathname = request.nextUrl.pathname.slice(PORTAL_BASE.length) || "/";
     return NextResponse.redirect(url, 308);
   }

@@ -73,6 +73,79 @@ Error copy is deliberately coarse. `?fel=` carries a category; "no Grannsam acco
 personnummer" and "that account is not an admin" must not be distinguishable from outside. Causes go
 to the server log.
 
+## Running it locally
+
+```bash
+npm run dev          # NOT `npm run start` — that is `next start`, which serves a production build
+# → http://localhost:3000/login
+```
+
+**It must be port 3000.** Criipto matches `redirect_uri` exactly, and `localhost:3000` is what is
+registered — measured 2026-12-04, with `:3001` rejected outright:
+
+```
+redirect_uri 'http://localhost:3001/auth/bankid/callback' is not registered
+on client_id 'urn:my:application:identifier:875799'
+```
+
+`.env.local` (gitignored) needs `PORTAL_HOST=localhost:3000` **with the port**. The port is
+load-bearing twice over: `portalUrl()` puts it in the absolute `redirect_uri`, and `middleware.ts`
+strips the port off the `Host` header before comparing, so `PORTAL_HOST` is reduced to the same
+shape there. Before that reduction existed, `"localhost" === "localhost:3000"` was never true and
+the portal was simply unreachable in development, with the `/portal` fallback then redirecting to a
+malformed host.
+
+The other values are the dev Supabase project and the same Criipto application the app uses —
+`.env.example` lists them.
+
+### What the first live sign-in established
+
+A real BankID authentication on 2026-12-04 went all the way through the code exchange, the JWKS
+signature/issuer/audience verification, the nonce check and the `bankid-login` call, and stopped at
+the account lookup. Three things that were open questions before it:
+
+- **Application `875799` is a public client.** The token exchange succeeded with **PKCE alone**, no
+  `CRIIPTO_CLIENT_SECRET` set. Criipto's discovery document advertises only `client_secret_basic`,
+  `client_secret_post` and `private_key_jwt` for the token endpoint — not `none` — so this was
+  genuinely uncertain and is worth not re-deriving. A confidential client would have answered
+  `invalid_client` and landed the browser on `/login?fel=inloggning`.
+- **One application serves both native and web.** Adding the portal's web callback alongside the
+  app's native ones did not disturb the mobile flow, and keeping the same `client_id` is what keeps
+  the id_token `aud` equal to the value `bankid-login` verifies against.
+- **BankID is production for both backends, and cannot be otherwise today.** There is one Criipto
+  tenant (`grannsam.idura.broker`) shared by dev and prod, on production BankID. So a sign-in
+  against the dev backend is still a real authentication with a real personnummer; only the account
+  lookup behind it is dev. See *Open questions*.
+
+### Signing in as yourself on dev
+
+Expect `/ingen-atkomst?orsak=inget-konto` on a first attempt. It is not a bug: as of 2026-12-04 only
+three dev profiles have a BankID linked at all, and `bankid-login` writes that link **only** on the
+`signup` path, when it creates the auth user. Nothing attaches a BankID to an account that already
+exists, so an account made through the email path has none.
+
+Two ways to get in, both dev-only:
+
+1. **Link your BankID to your existing dev profile.** The stored value is
+   `HMAC-SHA256(ssn, PERSONNUMMER_PEPPER)` as lowercase hex — see `hashPersonalNumber()` in the app
+   repo's `supabase/edge_functions/bankid-login/index.ts`. Read the pepper from the dev project's
+   edge-function secrets, then:
+
+   ```bash
+   PNR=<12 digits, YYYYMMDDNNNN, no hyphen> PEPPER='<pepper>' node -e \
+     "console.log(require('crypto').createHmac('sha256',process.env.PEPPER).update(process.env.PNR).digest('hex'))"
+   # then, in the app repo:
+   bash scripts/psql.sh dev -c "update profiles_private set bankid_personal_number = '<hash>' where id = '<your profile id>';"
+   ```
+
+   The 12-digit form matters: Criipto's `ssn` claim has no hyphen, and a different format hashes to
+   a different value and misses the lookup silently, showing the same `inget-konto` page.
+
+2. **Do a fresh BankID signup in the dev app** under a spare email, which exercises the real linking
+   path, then set `is_admin` on the profile it creates.
+
+Add `is_super_admin` to whichever profile you use if you want the super-admin surfaces.
+
 ## Hosting
 
 One repo, one Vercel project, its own host. `middleware.ts` rewrites requests on `PORTAL_HOST` from
@@ -87,15 +160,23 @@ signed out until they reloaded twice.
 ## Deploying it the first time
 
 1. **DNS** — `app.grannsam.nu` CNAME to Vercel; add the domain to this project.
-2. **Criipto** — register `https://app.grannsam.nu/auth/bankid/callback` as a redirect URI on
-   application `urn:my:application:identifier:875799`. Until this is done, `/auth/bankid/start`
-   redirects to Criipto and Criipto rejects the request. **This is the one step that cannot be done
-   from this repo.**
+2. **Criipto — done (2026-12-04).** `https://app.grannsam.nu/auth/bankid/callback` and
+   `http://localhost:3000/auth/bankid/callback` are registered on application
+   `urn:my:application:identifier:875799`, via Idura. This was the one step that cannot be done from
+   this repo; any *further* callback URL (a fixed staging host, another dev port) needs the same
+   request to them, because matching is exact.
 3. **Env** — `PORTAL_HOST`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-   `CRIIPTO_DOMAIN`, `CRIIPTO_CLIENT_ID`, and `CRIIPTO_CLIENT_SECRET` only if the Criipto
-   application is confidential. See `.env.example`.
+   `CRIIPTO_DOMAIN`, `CRIIPTO_CLIENT_ID`. **No `CRIIPTO_CLIENT_SECRET`** — the application is a
+   public client (measured; see above). See `.env.example`.
 4. Point previews at the **dev** Supabase project (`tgsqizqccxzqktuadecb`) and production at prod
    (`yikpinfalzamshlcyxcs`).
+
+   **This is the only thing that distinguishes a dev portal from a production one.** Same code, same
+   Criipto application, same BankID — two environment variables decide which database an admin is
+   administering. A production deploy carrying dev's URL and anon key would sign people in happily
+   and show them the wrong förening's members, with nothing on screen to say so. There are no
+   hardcoded project refs anywhere in this repo, by design, so the environment is the whole of the
+   configuration and deserves to be checked by eye at least once per environment.
 
 ## Built, and not yet built
 
@@ -116,9 +197,16 @@ only have to be written, reviewed and deleted.
 
 ## Open questions
 
-- **Does the Criipto application accept both native and web redirect URIs?** The plan assumes yes.
-  If it has to be a separate application, `bankid-login` must accept a second audience — a prod
-  edge-function deploy, and the only change to the app repo this feature would need.
+- **A BankID test environment.** There is one Criipto tenant, on production BankID, shared by dev
+  and prod — so building the portal means authenticating with a real personnummer every time, and
+  every teammate who tests needs their own dev profile linked. Worth asking Idura for a sandbox
+  tenant with BankID test users. (Answered, and no longer open: one application does serve both
+  native and web, so `bankid-login` keeps its single audience and the app repo needs no change.)
+- **Preview deployments.** Every Vercel preview gets a new hostname and Criipto matches callbacks
+  exactly, so previews cannot sign in. Either Idura supports a wildcard callback, or we register one
+  fixed staging hostname and point previews at it. Unasked so far.
+- **Commercial.** Whether browser authentications fall under the same agreement and volume terms as
+  the app, or are counted separately. Unasked.
 - **Session length.** Supabase defaults are in force; BankID is re-done on every sign-in
   (`prompt=login`). Whether an admin session should be shorter than a member's is undecided.
 - **Swedish only.** The app is sv/en. The portal is sv, with no i18n scaffolding yet — cheap to add
