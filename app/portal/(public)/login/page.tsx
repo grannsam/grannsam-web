@@ -1,4 +1,5 @@
 import { PORTAL_PATHS } from "@/lib/portal/config";
+import { Icon } from "../../(signed-in)/Icon";
 
 export const metadata = { title: "Logga in" };
 
@@ -18,6 +19,7 @@ const ERRORS: Record<string, string> = {
   nekad: "Inloggningen avbröts i BankID.",
   sessionen: "Inloggningen tog för lång tid. Försök igen.",
   inloggning: "Det gick inte att logga in. Försök igen.",
+  konfiguration: "Inloggningen är inte konfigurerad. Hör av dig till Grannsam.",
 };
 
 export default async function LoginPage({
@@ -31,13 +33,17 @@ export default async function LoginPage({
   return (
     <div className="auth-wrap">
       <div className="auth-card">
-        <div className="mark">GRANNSAM</div>
-        <h1>Logga in i adminportalen</h1>
-        <p>Portalen är till för föreningens styrelse och Grannsams personal.</p>
+        <div className="logo">
+          <Icon name="shield" size={27} />
+        </div>
+        <div className="mark">Grannsam</div>
+        <h1>Adminportalen</h1>
+        <p>För föreningens styrelse och Grannsams personal.</p>
 
         {message && (
           <div className="auth-error" role="alert">
-            {message}
+            <Icon name="cross" size={17} />
+            <span>{message}</span>
           </div>
         )}
 
@@ -57,6 +63,7 @@ export default async function LoginPage({
         </ol>
 
         <a className="btn" href={PORTAL_PATHS.bankidStart}>
+          <Icon name="shield" size={18} />
           Logga in med mobilt BankID
         </a>
 

@@ -20,6 +20,8 @@ export interface PortalUser {
   id: string;
   email: string | null;
   fullName: string | null;
+  /** As stored: often a full public-object URL for a private bucket. Sign it with `signStored`. */
+  avatarUrl: string | null;
   communityId: string | null;
   communityName: string | null;
   role: PortalRole;
@@ -47,7 +49,7 @@ export async function readPortalAccess(): Promise<PortalAccess> {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("id, full_name, community_id, is_admin, is_super_admin, admin_banned, deleted_at")
+    .select("id, full_name, avatar_url, community_id, is_admin, is_super_admin, admin_banned, deleted_at")
     .eq("id", user.id)
     .single();
 
@@ -86,6 +88,7 @@ export async function readPortalAccess(): Promise<PortalAccess> {
       id: user.id,
       email: user.email ?? null,
       fullName,
+      avatarUrl: (profile.avatar_url as string | null) ?? null,
       communityId,
       communityName,
       role: isSuperAdmin ? "super_admin" : "brf_admin",

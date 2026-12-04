@@ -4,7 +4,9 @@ import { requirePortalUser } from "@/lib/portal/session";
 import { portalSupabase } from "@/lib/portal/supabase";
 import { resolveScope, withScope } from "@/lib/portal/scope";
 import { formatDate, formatDateTime } from "@/lib/portal/format";
+import { signStored } from "@/lib/portal/storage";
 import { Alert } from "../../Alert";
+import { Avatar, Icon } from "../../Icon";
 import {
   approveMember,
   banMember,
@@ -35,7 +37,7 @@ export default async function MemberDetail({
   const { data, error } = await supabase
     .from("profiles")
     .select(
-      `id, full_name, username, bio, created_at, community_id, is_admin, is_super_admin,
+      `id, full_name, username, avatar_url, bio, created_at, community_id, is_admin, is_super_admin,
        admin_banned, admin_banned_at, admin_confirmation_result, admin_confirmation_result_at,
        banned_by:admin_banned_by (full_name),
        decided_by:admin_confirmation_result_by (full_name),
@@ -51,6 +53,7 @@ export default async function MemberDetail({
     id: string;
     full_name: string | null;
     username: string | null;
+    avatar_url: string | null;
     bio: string | null;
     created_at: string | null;
     is_admin: boolean;
@@ -73,6 +76,7 @@ export default async function MemberDetail({
     .eq("id", id)
     .maybeSingle();
 
+  const avatars = await signStored("avatars", [member.avatar_url]);
   const isSelf = member.id === user.id;
   const scopeField =
     user.isSuperAdmin && scope.communityId ? (
@@ -83,24 +87,35 @@ export default async function MemberDetail({
   return (
     <>
       <Link className="back-link" href={withScope("/medlemmar", scope, user)}>
-        ← Alla medlemmar
+        <Icon name="back" size={16} />
+        Alla medlemmar
       </Link>
 
       <div className="page-head">
-        <div>
-          <h1>{member.full_name ?? member.username ?? "Namnlös"}</h1>
-          <p className="lede">
-            {member.community?.name ?? "Ingen förening"}
-            {isSelf ? " · det här är du" : ""}
-          </p>
+        <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+          <Avatar
+            name={member.full_name ?? member.username}
+            src={member.avatar_url ? avatars.get(member.avatar_url) : null}
+            size={62}
+          />
+          <div>
+            <h1>{member.full_name ?? member.username ?? "Namnlös"}</h1>
+            <p className="lede" style={{ margin: 0 }}>
+              {member.community?.name ?? "Ingen förening"}
+              {isSelf ? " · det här är du" : ""}
+            </p>
+          </div>
         </div>
       </div>
 
       <Alert searchParams={query} />
 
-      <div className="panel form-card">
+      <div className="panel pad">
         <dl className="facts">
-          <dt>Roll</dt>
+          <dt>
+            <Icon name="shield" size={15} />
+            Roll
+          </dt>
           <dd>
             {member.is_super_admin
               ? "Superadmin (Grannsams personal)"
@@ -109,7 +124,10 @@ export default async function MemberDetail({
                 : "Medlem"}
           </dd>
 
-          <dt>Status</dt>
+          <dt>
+            <Icon name="check" size={15} />
+            Status
+          </dt>
           <dd>
             {member.admin_confirmation_result === null
               ? "Väntar på beslut"
@@ -124,7 +142,10 @@ export default async function MemberDetail({
 
           {member.admin_banned && (
             <>
-              <dt>Avstängd</dt>
+              <dt>
+                <Icon name="ban" size={15} />
+                Avstängd
+              </dt>
               <dd>
                 {formatDateTime(member.admin_banned_at)}
                 {member.banned_by?.full_name ? ` av ${member.banned_by.full_name}` : ""}
@@ -132,10 +153,16 @@ export default async function MemberDetail({
             </>
           )}
 
-          <dt>E-post</dt>
+          <dt>
+            <Icon name="mail" size={15} />
+            E-post
+          </dt>
           <dd>{contact?.email ?? "—"}</dd>
 
-          <dt>Medlem sedan</dt>
+          <dt>
+            <Icon name="clock" size={15} />
+            Medlem sedan
+          </dt>
           <dd>{formatDate(member.created_at)}</dd>
 
           {member.bio && (
@@ -149,15 +176,21 @@ export default async function MemberDetail({
 
       {isSelf ? (
         <div className="notice">
+          <Icon name="shield" size={18} />
+          <div>
           <strong>Din egen profil</strong>
           Behörighet och avstängning kan inte ändras på dig själv — varken här eller i appen. Det är
           databasen som vägrar, inte portalen, så en administratör kan aldrig låsa ut sig själv eller
           befordra sig själv. Be en kollega i styrelsen, eller Grannsams personal.
+          </div>
         </div>
       ) : (
         <>
           <div className="section">
-            <h2>Medlemskap</h2>
+            <h2>
+              <Icon name="check" size={19} />
+              Medlemskap
+            </h2>
             <p className="hint">
               Beslutet syns i appen och avgör om kontot räknas som en godkänd medlem i föreningen.
             </p>
@@ -166,28 +199,40 @@ export default async function MemberDetail({
                 <form action={approveMember}>
                   {idField}
                   {scopeField}
-                  <button type="submit" className="btn">Godkänn</button>
+                  <button type="submit" className="btn">
+                    <Icon name="check" size={17} />
+                    Godkänn
+                  </button>
                 </form>
               )}
               {member.admin_confirmation_result !== false && (
                 <form action={rejectMember}>
                   {idField}
                   {scopeField}
-                  <button type="submit" className="btn secondary">Neka</button>
+                  <button type="submit" className="btn secondary">
+                    <Icon name="cross" size={17} />
+                    Neka
+                  </button>
                 </form>
               )}
               {member.admin_confirmation_result !== null && (
                 <form action={resetMemberDecision}>
                   {idField}
                   {scopeField}
-                  <button type="submit" className="btn secondary">Återställ beslut</button>
+                  <button type="submit" className="btn secondary">
+                    <Icon name="refresh" size={17} />
+                    Återställ beslut
+                  </button>
                 </form>
               )}
             </div>
           </div>
 
           <div className="section">
-            <h2>Administratör</h2>
+            <h2>
+              <Icon name="shield" size={19} />
+              Administratör
+            </h2>
             <p className="hint">
               En administratör kan skriva anslag, hantera ärenden och hantera medlemmar — i den här
               portalen och i appen.
@@ -197,20 +242,29 @@ export default async function MemberDetail({
                 <form action={removeAdmin}>
                   {idField}
                   {scopeField}
-                  <button type="submit" className="btn secondary">Ta bort administratör</button>
+                  <button type="submit" className="btn secondary">
+                    <Icon name="cross" size={17} />
+                    Ta bort administratör
+                  </button>
                 </form>
               ) : (
                 <form action={makeAdmin}>
                   {idField}
                   {scopeField}
-                  <button type="submit" className="btn">Gör till administratör</button>
+                  <button type="submit" className="btn">
+                    <Icon name="shield" size={17} />
+                    Gör till administratör
+                  </button>
                 </form>
               )}
             </div>
           </div>
 
           <div className="section">
-            <h2>Avstängning</h2>
+            <h2>
+              <Icon name="ban" size={19} />
+              Avstängning
+            </h2>
             <p className="hint">
               En avstängd medlem kan inte längre delta i föreningen i appen, och släpps inte in i den
               här portalen ens som administratör.
@@ -220,13 +274,19 @@ export default async function MemberDetail({
                 <form action={unbanMember}>
                   {idField}
                   {scopeField}
-                  <button type="submit" className="btn secondary">Ta bort avstängningen</button>
+                  <button type="submit" className="btn secondary">
+                    <Icon name="refresh" size={17} />
+                    Ta bort avstängningen
+                  </button>
                 </form>
               ) : (
                 <form action={banMember}>
                   {idField}
                   {scopeField}
-                  <button type="submit" className="btn destructive">Stäng av medlemmen</button>
+                  <button type="submit" className="btn destructive">
+                    <Icon name="ban" size={17} />
+                    Stäng av medlemmen
+                  </button>
                 </form>
               )}
             </div>
@@ -234,7 +294,10 @@ export default async function MemberDetail({
 
           {user.isSuperAdmin && (
             <div className="section">
-              <h2>Grannsams personal</h2>
+              <h2>
+              <Icon name="shield" size={19} />
+              Grannsams personal
+            </h2>
               <p className="hint">
                 Superadmin ser och ändrar alla föreningar. Ge det bara till Grannsams egen personal.
               </p>
@@ -247,6 +310,7 @@ export default async function MemberDetail({
                     type="submit"
                     className={member.is_super_admin ? "btn destructive" : "btn secondary"}
                   >
+                    <Icon name="shield" size={17} />
                     {member.is_super_admin ? "Ta bort superadmin" : "Gör till superadmin"}
                   </button>
                 </form>
@@ -255,10 +319,13 @@ export default async function MemberDetail({
           )}
 
           <div className="notice">
+            <Icon name="trash" size={18} />
+            <div>
             <strong>Radera konto</strong>
             Konton raderas inte härifrån. Radering går genom <code>delete-account</code>, eftersom
             ett konto hänger ihop med grannarnas inlägg, aktiviteter och chattar — en radering i
             databasen tar med sig mer än medlemmen. Se <code>docs/security.md</code> i appens repo.
+            </div>
           </div>
         </>
       )}

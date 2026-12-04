@@ -4,6 +4,7 @@ import { requirePortalUser } from "@/lib/portal/session";
 import { portalSupabase } from "@/lib/portal/supabase";
 import { formatDate } from "@/lib/portal/format";
 import { Alert } from "../Alert";
+import { Icon } from "../Icon";
 import { createCommunity, updateCommunity } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -64,52 +65,68 @@ export default async function ForeningarPage({
 
       <div className="section" style={{ marginTop: 0 }}>
         <h2>
+          <Icon name="building" size={19} />
           Alla föreningar <span className="badge grey">{communities.length}</span>
         </h2>
         {communities.length === 0 ? (
           <div className="empty">Inga föreningar än.</div>
         ) : (
-          <div className="panel">
-            <ul className="rows">
-              {communities.map((community) => (
-                <li key={community.id}>
-                  <div className="row">
-                    <div className="grow">
-                      <div className="title">{community.name}</div>
-                      <div className="sub">
-                        {community.postcode ?? "—"} · {counts.get(community.id) ?? 0} medlemmar ·
-                        skapad {formatDate(community.created_at)}
-                      </div>
-                    </div>
-                    <Link className="btn secondary small" href={`/medlemmar?forening=${community.id}`}>
-                      Medlemmar
-                    </Link>
-                    <Link className="btn secondary small" href={`/anslag?forening=${community.id}`}>
-                      Anslag
-                    </Link>
-                    <Link className="btn secondary small" href={`/foreningar?forening=${community.id}`}>
-                      Ändra
-                    </Link>
+          <ul className="stack">
+            {communities.map((community) => (
+              <li key={community.id} className="tile">
+                <span className="avatar initials" style={{ width: 40, height: 40 }} aria-hidden="true">
+                  <Icon name="building" size={19} />
+                </span>
+                <div className="grow">
+                  <div className="title">{community.name}</div>
+                  <div className="meta">
+                    <Icon name="map-pin" size={14} />
+                    {community.postcode ?? "—"}
+                    <span aria-hidden="true">·</span>
+                    <Icon name="users" size={14} />
+                    {counts.get(community.id) ?? 0} medlemmar
+                    <span aria-hidden="true">·</span>
+                    {formatDate(community.created_at)}
                   </div>
-                </li>
-              ))}
-            </ul>
-          </div>
+                </div>
+                <div className="actions">
+                  <Link className="btn secondary small" href={`/medlemmar?forening=${community.id}`}>
+                    <Icon name="users" />
+                    Medlemmar
+                  </Link>
+                  <Link className="btn secondary small" href={`/anslag?forening=${community.id}`}>
+                    <Icon name="megaphone" />
+                    Anslag
+                  </Link>
+                  <Link className="btn secondary small" href={`/foreningar?forening=${community.id}`}>
+                    <Icon name="pencil" />
+                    Ändra
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
       {selected && (
         <div className="section">
-          <h2>Ändra {selected.name}</h2>
+          <h2>
+            <Icon name="pencil" size={19} />
+            Ändra {selected.name}
+          </h2>
           <p className="hint">
             Namnet syns överallt i appen. Rubrik och text visas på föreningens egen sida.
           </p>
-          <div className="panel form-card">
+          <div className="panel pad">
             <form action={updateCommunity} className="form">
               <input type="hidden" name="id" value={selected.id} />
               <CommunityFields community={selected} />
               <div className="btn-row">
-                <button type="submit" className="btn">Spara</button>
+                <button type="submit" className="btn">
+                  <Icon name="check" size={17} />
+                  Spara
+                </button>
                 <Link className="btn secondary" href="/foreningar">Avbryt</Link>
               </div>
             </form>
@@ -118,19 +135,27 @@ export default async function ForeningarPage({
       )}
 
       <div className="section">
-        <h2>Ny förening</h2>
-        <p className="hint">
-          Föreningen blir direkt valbar vid registrering i appen, så lägg bara upp den när den
-          faktiskt ska börja användas.
-        </p>
-        <div className="panel form-card">
-          <form action={createCommunity} className="form">
-            <CommunityFields community={null} />
-            <div className="btn-row">
-              <button type="submit" className="btn">Skapa förening</button>
-            </div>
-          </form>
-        </div>
+        <details className="disclosure">
+          <summary>
+            <Icon name="plus" size={18} className="marker" />
+            Lägg upp en ny förening
+          </summary>
+          <div className="body">
+            <p className="hint">
+              Föreningen blir direkt valbar vid registrering i appen, så lägg bara upp den när den
+              faktiskt ska börja användas.
+            </p>
+            <form action={createCommunity} className="form">
+              <CommunityFields community={null} />
+              <div className="btn-row">
+                <button type="submit" className="btn">
+                  <Icon name="building" size={17} />
+                  Skapa förening
+                </button>
+              </div>
+            </form>
+          </div>
+        </details>
       </div>
     </>
   );

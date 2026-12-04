@@ -5,6 +5,7 @@ import { portalSupabase } from "@/lib/portal/supabase";
 import { resolveScope, withScope } from "@/lib/portal/scope";
 import { formatDateTime } from "@/lib/portal/format";
 import { Alert } from "../../Alert";
+import { Icon } from "../../Icon";
 import { deleteAnnouncement, updateAnnouncement } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +66,8 @@ export default async function AnslagDetail({
   return (
     <>
       <Link className="back-link" href={withScope("/anslag", scope, user)}>
-        ← Alla anslag
+        <Icon name="back" size={16} />
+        Alla anslag
       </Link>
       <h1>Ändra anslag</h1>
       <p className="lede">
@@ -74,7 +76,7 @@ export default async function AnslagDetail({
 
       <Alert searchParams={query} />
 
-      <div className="panel form-card">
+      <div className="panel pad">
         <form action={updateAnnouncement} className="form">
           <input type="hidden" name="id" value={row.id} />
           {user.isSuperAdmin && scope.communityId && (
@@ -94,14 +96,20 @@ export default async function AnslagDetail({
             <span className="help">Lämna tomt om anslaget ska ligga kvar.</span>
           </div>
           <div className="btn-row">
-            <button type="submit" className="btn">Spara</button>
+            <button type="submit" className="btn">
+              <Icon name="check" size={17} />
+              Spara
+            </button>
             <Link className="btn secondary" href={withScope("/anslag", scope, user)}>Avbryt</Link>
           </div>
         </form>
       </div>
 
       <div className="section">
-        <h2>Ta bort</h2>
+        <h2>
+          <Icon name="trash" size={19} />
+          Ta bort
+        </h2>
         <p className="hint">
           Anslaget försvinner för alla i föreningen. Det går inte att ångra.
         </p>
@@ -110,7 +118,10 @@ export default async function AnslagDetail({
           {user.isSuperAdmin && scope.communityId && (
             <input type="hidden" name="forening" value={scope.communityId} />
           )}
-          <button type="submit" className="btn destructive">Ta bort anslaget</button>
+          <button type="submit" className="btn destructive">
+            <Icon name="trash" size={17} />
+            Ta bort anslaget
+          </button>
         </form>
       </div>
     </>

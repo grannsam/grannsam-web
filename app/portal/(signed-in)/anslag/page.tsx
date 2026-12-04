@@ -5,6 +5,7 @@ import { resolveScope } from "@/lib/portal/scope";
 import { formatDate, formatDateTime, hasExpired, preview } from "@/lib/portal/format";
 import { Alert } from "../Alert";
 import { CommunityPicker } from "../CommunityPicker";
+import { Icon } from "../Icon";
 import { createAnnouncement, setAnnouncementPin } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -61,8 +62,15 @@ export default async function AnslagPage({
 
       <Alert searchParams={params} />
 
-      <div className="panel form-card">
-        <h2>Nytt anslag</h2>
+      {/* A disclosure, not a form at the top of the page. An admin comes here far more often to
+          look at the notice board than to write to it, and a page that opens with an empty textarea
+          reads as a form with a list attached rather than a notice board you can add to. */}
+      <details className="disclosure">
+        <summary>
+          <Icon name="plus" size={18} className="marker" />
+          Skriv ett nytt anslag
+        </summary>
+        <div className="body">
         <form action={createAnnouncement} className="form">
           {user.isSuperAdmin && scope.communityId && (
             <input type="hidden" name="forening" value={scope.communityId} />
@@ -86,50 +94,55 @@ export default async function AnslagPage({
           </div>
           <div className="btn-row">
             <button type="submit" className="btn" disabled={!scope.communityId}>
+              <Icon name="megaphone" size={17} />
               Publicera
             </button>
           </div>
         </form>
-      </div>
+        </div>
+      </details>
 
       {pinned && (
         <div className="section">
-          <h2>Fastnålat</h2>
+          <h2>
+            <Icon name="pin" size={19} />
+            Fastnålat
+          </h2>
           <p className="hint">Visas högst upp i appen för alla i föreningen.</p>
-          <div className="panel">
-            <ul className="rows">
-              <AnnouncementRow row={pinned} scope={scope} isSuper={user.isSuperAdmin} />
-            </ul>
-          </div>
+          <ul className="stack">
+            <AnnouncementRow row={pinned} scope={scope} isSuper={user.isSuperAdmin} />
+          </ul>
         </div>
       )}
 
       <div className="section">
-        <h2>Aktiva anslag</h2>
+        <h2>
+          <Icon name="megaphone" size={19} />
+          Aktiva anslag
+        </h2>
         {active.length === 0 ? (
           <div className="empty">Inga aktiva anslag.</div>
         ) : (
-          <div className="panel">
-            <ul className="rows">
-              {active.map((row) => (
-                <AnnouncementRow key={row.id} row={row} scope={scope} isSuper={user.isSuperAdmin} />
-              ))}
-            </ul>
-          </div>
+          <ul className="stack">
+            {active.map((row) => (
+              <AnnouncementRow key={row.id} row={row} scope={scope} isSuper={user.isSuperAdmin} />
+            ))}
+          </ul>
         )}
       </div>
 
       {expired.length > 0 && (
         <div className="section">
-          <h2>Utgångna</h2>
+          <h2>
+            <Icon name="clock" size={19} />
+            Utgångna
+          </h2>
           <p className="hint">Syns inte längre i appen, men ligger kvar här tills de tas bort.</p>
-          <div className="panel">
-            <ul className="rows">
-              {expired.map((row) => (
-                <AnnouncementRow key={row.id} row={row} scope={scope} isSuper={user.isSuperAdmin} />
-              ))}
-            </ul>
-          </div>
+          <ul className="stack">
+            {expired.map((row) => (
+              <AnnouncementRow key={row.id} row={row} scope={scope} isSuper={user.isSuperAdmin} />
+            ))}
+          </ul>
         </div>
       )}
     </>
@@ -145,38 +158,61 @@ function AnnouncementRow({
   scope: Awaited<ReturnType<typeof resolveScope>>;
   isSuper: boolean;
 }) {
-  const href = isSuper && scope.communityId
-    ? `/anslag/${row.id}?forening=${scope.communityId}`
-    : `/anslag/${row.id}`;
+  const href =
+    isSuper && scope.communityId
+      ? `/anslag/${row.id}?forening=${scope.communityId}`
+      : `/anslag/${row.id}`;
+  const expired = hasExpired(row.expiration_date);
 
   return (
-    <li>
-      <div className="row">
-        <div className="grow">
-          <div className="title">
-            <Link href={href} style={{ color: "inherit" }}>
-              {row.headline ?? preview(row.content, 60) ?? "Anslag"}
-            </Link>
-            {row.pin && <span className="badge pin">Fastnålat</span>}
-            {hasExpired(row.expiration_date) && <span className="badge grey">Utgånget</span>}
-          </div>
-          <div className="sub">
-            {preview(row.content, 110)}
-          </div>
-          <div className="sub">
-            {row.author?.full_name ?? "Okänd"} · {formatDateTime(row.created_at)}
-            {row.expiration_date ? ` · visas till ${formatDate(row.expiration_date)}` : ""}
-          </div>
+    <li className="tile">
+      <div className="grow">
+        <div className="title">
+          <Link href={href} style={{ color: "inherit", textDecoration: "none" }}>
+            {row.headline ?? preview(row.content, 60) ?? "Anslag"}
+          </Link>
+          {row.pin && (
+            <span className="badge pin">
+              <Icon name="pin" />
+              Fastnålat
+            </span>
+          )}
+          {expired && (
+            <span className="badge grey">
+              <Icon name="clock" />
+              Utgånget
+            </span>
+          )}
         </div>
+        <div className="sub">{preview(row.content, 150)}</div>
+        <div className="meta">
+          <Icon name="users" size={14} />
+          {row.author?.full_name ?? "Okänd"}
+          <span aria-hidden="true">·</span>
+          {formatDateTime(row.created_at)}
+          {row.expiration_date && (
+            <>
+              <span aria-hidden="true">·</span>
+              <Icon name="clock" size={14} />
+              till {formatDate(row.expiration_date)}
+            </>
+          )}
+        </div>
+      </div>
+      <div className="actions">
         <form action={setAnnouncementPin}>
           <input type="hidden" name="id" value={row.id} />
           <input type="hidden" name="pin" value={row.pin ? "false" : "true"} />
-          {isSuper && scope.communityId && <input type="hidden" name="forening" value={scope.communityId} />}
-          <button type="submit" className="btn secondary small">
+          {isSuper && scope.communityId && (
+            <input type="hidden" name="forening" value={scope.communityId} />
+          )}
+          <button type="submit" className="btn secondary small" title={row.pin ? "Lösgör" : "Fästnåla"}>
+            <Icon name={row.pin ? "pin-off" : "pin"} />
             {row.pin ? "Lösgör" : "Fästnåla"}
           </button>
         </form>
         <Link className="btn secondary small" href={href}>
+          <Icon name="pencil" />
           Ändra
         </Link>
       </div>

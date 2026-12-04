@@ -259,6 +259,45 @@ read but not post in renders read-only rather than offering a compose box that w
 *oldest* 400, which on a long thread shows the beginning of a conversation and hides the reply the
 admin came to read, while still looking like a complete chat.
 
+## Looking like the app
+
+The first version matched the app's colours and then looked nothing like it, because colour was
+never the difference. The app composes **separate floating cards** — `borderRadius: 10`,
+`shadowOffset {0,2}`, `shadowOpacity 0.1`, `shadowRadius 3`, `marginBottom: 12`, and no border at
+all — while the portal was rendering bordered panels divided by hairlines. That is a spreadsheet,
+and it read as one.
+
+What changed, and what to keep doing:
+
+- **One card per row** (`.tile` inside `.stack`), floating on the `#FDFBF7` page with the app's
+  exact elevation, never a bordered table. `--lift` is that shadow translated to CSS.
+- **An icon on everything that has a name.** `Icon.tsx` mirrors the vocabulary the app uses through
+  `@expo/vector-icons` — pin, pencil, chevron-right, check-circle, close-circle, account-group,
+  chat, home-city, map-marker, email, shield-account, plus — by name, so the two surfaces label the
+  same thing with the same symbol. The glyphs are drawn from primitives rather than copied Material
+  path data: a mis-transcribed bezier renders as a smear that nobody catches in review, and these
+  are verifiable by reading. One `currentColor` stroke means an icon always matches the text beside
+  it, including inside a green nav row or a red button.
+- **Avatars, not just names.** `profiles.avatar_url` holds full **public**-object URLs
+  (`…/object/public/avatars/…`) while the `avatars` bucket is private — fetching one directly
+  returns HTTP 400, measured 2026-12-04. That is not a bug: the app's `signedImageCache.ts` extracts
+  the object path from whatever shape the stored value has and signs it, precisely so the buckets
+  could go private without a data migration. `lib/portal/storage.ts` is the same extraction, one
+  batched `createSignedUrls` per page, with initials in a tinted circle as the fallback.
+- **Pill buttons**, because the app's are, and a 999px radius next to a 10px card is the app's own
+  contrast.
+- **Forms stay shut until asked for.** "Skriv ett nytt anslag" and "Lägg upp en ny förening" are
+  `<details>` disclosures. An admin comes to these pages to read far more often than to write, and
+  a page that opens with an empty textarea reads as a form with a list attached rather than a
+  notice board you can add to. This was the single biggest reason the portal felt input-heavy.
+- **Nav badges count what is waiting**, not totals — members awaiting a decision, unclaimed
+  ärenden, unread chats. A total is decoration; these are the reason to click.
+
+Typography is Inria Serif for headings, which is what the app uses for its own, and Roboto for body
+and UI, because a serif at 14px in a dense list is simply harder to read. The marketing site's
+Bricolage Grotesque is deliberately gone: an admin who switches between the phone and this portal
+all day should feel one product.
+
 ## Verified against dev
 
 Neither `tsc` nor `next build` can check a PostgREST select string or a column grant, so both were
@@ -274,6 +313,13 @@ HS256 token-minting the app's `tests/rls` suite uses:
   field-for-field; and a message sent in a chat created for the purpose with nobody else in it,
   then deleted — because `notify_member_thread_message` would otherwise push to a teammate's real
   phone. Afterwards: no leftovers, and no förening with two pinned announcements.
+
+- **Every page rendered for real**, not merely compiled. Signed out, the pages redirect before
+  rendering, so a 307 proves the gate and nothing else — a broken JSX tree would never show. The
+  same minted token was wrapped in the session cookie `@supabase/ssr` writes (`base64-` +
+  base64url JSON under `sb-<ref>-auth-token`) and every page fetched: all 200, with the expected
+  icons, cards and avatars present, the read-only chat branch rendering for a non-participant, and
+  the "egen-profil" notice replacing the action buttons on one's own member page.
 
 The scripts are not in the repo. They mint a user token from `SUPABASE_JWT_SECRET`, which is a
 test-only capability and does not belong next to production code; `tests/rls/clients.ts` in the app

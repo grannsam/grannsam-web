@@ -16,6 +16,7 @@ import { resolveScope, withScope } from "@/lib/portal/scope";
 import { formatWhen, preview } from "@/lib/portal/format";
 import { Alert } from "./Alert";
 import { CommunityPicker } from "./CommunityPicker";
+import { Icon } from "./Icon";
 import { statusOf } from "./arenden/status";
 
 export const dynamic = "force-dynamic";
@@ -104,73 +105,101 @@ export default async function PortalHome({
       <Alert searchParams={params} />
 
       <div className="cards">
-        <Link className="card" href={withScope("/medlemmar", scope, user)}>
-          <h2>Medlemmar</h2>
-          <div className="value">{members.count ?? "—"}</div>
-          <p>
-            {waitingMembers > 0
-              ? `${waitingMembers} väntar på beslut`
-              : "Inga beslut att fatta"}
-          </p>
-        </Link>
-
-        <Link className="card" href={withScope("/anslag", scope, user)}>
-          <h2>Anslag</h2>
-          <div className="value">{announcements.count ?? "—"}</div>
-          <p>Publicerade anslag</p>
-        </Link>
-
-        <Link className="card" href={withScope("/arenden", scope, user)}>
-          <h2>Olösta ärenden</h2>
-          <div className="value">{openReports.count ?? "—"}</div>
-          <p>Ärenden utan lösningsdatum</p>
-        </Link>
-
-        <Link className="card" href="/chattar">
-          <h2>Chattar</h2>
-          <div className="value">→</div>
-          <p>Dina trådar och svar</p>
-        </Link>
-
+        <Tile
+          href={withScope("/medlemmar", scope, user)}
+          icon="users"
+          title="Medlemmar"
+          value={members.count}
+          note={waitingMembers > 0 ? `${waitingMembers} väntar på beslut` : "Inga beslut att fatta"}
+        />
+        <Tile
+          href={withScope("/anslag", scope, user)}
+          icon="megaphone"
+          title="Anslag"
+          value={announcements.count}
+          note="Publicerade anslag"
+        />
+        <Tile
+          href={withScope("/arenden", scope, user)}
+          icon="clipboard"
+          title="Olösta ärenden"
+          value={openReports.count}
+          note="Ärenden utan lösningsdatum"
+        />
         {user.isSuperAdmin && (
-          <Link className="card" href="/foreningar">
-            <h2>Föreningar</h2>
-            <div className="value">{communities.count ?? "—"}</div>
-            <p>Totalt på plattformen</p>
-          </Link>
+          <Tile
+            href="/foreningar"
+            icon="building"
+            title="Föreningar"
+            value={communities.count}
+            note="Totalt på plattformen"
+          />
         )}
       </div>
 
       <div className="section">
-        <h2>Senaste olösta ärenden</h2>
+        <h2>
+          <Icon name="clipboard" size={19} />
+          Senaste olösta ärenden
+        </h2>
         <p className="hint">De fem nyaste som ingen har stängt än.</p>
         {recent.length === 0 ? (
-          <div className="empty">Inga olösta ärenden. </div>
+          <div className="empty">Inga olösta ärenden just nu.</div>
         ) : (
-          <div className="panel">
-            <ul className="rows">
-              {recent.map((report) => {
-                const status = statusOf(report.status);
-                return (
-                  <li key={report.id}>
-                    <Link className="row" href={withScope(`/arenden/${report.id}`, scope, user)}>
-                      <div className="grow">
-                        <div className="title">
-                          {preview(report.title, 70)}
-                          <span className={`badge ${status.tone}`}>{status.label}</span>
-                          {!report.admin_id && <span className="badge amber">Obemannat</span>}
-                        </div>
+          <ul className="stack">
+            {recent.map((report) => {
+              const status = statusOf(report.status);
+              return (
+                <li key={report.id}>
+                  <Link className="tile" href={withScope(`/arenden/${report.id}`, scope, user)}>
+                    <div className="grow">
+                      <div className="title">
+                        {preview(report.title, 70)}
+                        <span className={`badge ${status.tone}`}>{status.label}</span>
+                        {!report.admin_id && (
+                          <span className="badge amber">
+                            <Icon name="clock" />
+                            Obemannat
+                          </span>
+                        )}
                       </div>
-                      <span className="when">{formatWhen(report.created_at)}</span>
-                      <span className="chev">›</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+                    </div>
+                    <span className="when">{formatWhen(report.created_at)}</span>
+                    <span className="chev">
+                      <Icon name="chevron" size={20} />
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
     </>
+  );
+}
+
+function Tile({
+  href,
+  icon,
+  title,
+  value,
+  note,
+}: {
+  href: string;
+  icon: string;
+  title: string;
+  value: number | null | undefined;
+  note: string;
+}) {
+  return (
+    <Link className="card" href={href}>
+      <div className="head">
+        <Icon name={icon} size={17} />
+        <h2>{title}</h2>
+      </div>
+      <div className="value">{value ?? "—"}</div>
+      <p>{note}</p>
+    </Link>
   );
 }

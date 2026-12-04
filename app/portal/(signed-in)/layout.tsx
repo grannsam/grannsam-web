@@ -14,7 +14,9 @@
 import { requirePortalUser } from "@/lib/portal/session";
 import { PORTAL_PATHS } from "@/lib/portal/config";
 import { portalSupabase } from "@/lib/portal/supabase";
+import { signStored } from "@/lib/portal/storage";
 import { isUnread } from "./chattar/chat";
+import { Avatar, Icon } from "./Icon";
 import { PortalNav, type NavItem } from "./PortalNav";
 
 async function pendingCounts(userId: string, communityId: string | null) {
@@ -72,15 +74,17 @@ export default async function SignedInLayout({ children }: { children: React.Rea
   const counts = await pendingCounts(user.id, user.communityId);
 
   const items: NavItem[] = [
-    { href: "/", label: "Hem", ready: true },
-    { href: "/anslag", label: "Anslag", ready: true },
-    { href: "/medlemmar", label: "Medlemmar", ready: true, count: counts.members },
-    { href: "/arenden", label: "Ärenden", ready: true, count: counts.reports },
-    { href: "/chattar", label: "Chattar", ready: true, count: counts.chats },
+    { href: "/", label: "Hem", icon: "home", ready: true },
+    { href: "/anslag", label: "Anslag", icon: "megaphone", ready: true },
+    { href: "/medlemmar", label: "Medlemmar", icon: "users", ready: true, count: counts.members },
+    { href: "/arenden", label: "Ärenden", icon: "clipboard", ready: true, count: counts.reports },
+    { href: "/chattar", label: "Chattar", icon: "chat", ready: true, count: counts.chats },
   ];
   if (user.isSuperAdmin) {
-    items.push({ href: "/foreningar", label: "Föreningar", ready: true });
+    items.push({ href: "/foreningar", label: "Föreningar", icon: "building", ready: true });
   }
+
+  const avatars = await signStored("avatars", [user.avatarUrl]);
 
   return (
     <div className="portal-shell">
@@ -93,12 +97,22 @@ export default async function SignedInLayout({ children }: { children: React.Rea
         <PortalNav items={items} />
 
         <div className="portal-who">
-          <div className="name">{user.fullName ?? user.email ?? "Inloggad"}</div>
-          <div className="role">
-            {user.isSuperAdmin ? "Superadmin" : (user.communityName ?? "Föreningsadmin")}
+          <div className="me">
+            <Avatar
+              name={user.fullName}
+              src={user.avatarUrl ? avatars.get(user.avatarUrl) : null}
+              size={36}
+            />
+            <div>
+              <div className="name">{user.fullName ?? user.email ?? "Inloggad"}</div>
+              <div className="role">
+                {user.isSuperAdmin ? "Superadmin" : (user.communityName ?? "Föreningsadmin")}
+              </div>
+            </div>
           </div>
           <form action={PORTAL_PATHS.signOut} method="post">
             <button type="submit" className="portal-signout">
+              <Icon name="logout" size={16} />
               Logga ut
             </button>
           </form>

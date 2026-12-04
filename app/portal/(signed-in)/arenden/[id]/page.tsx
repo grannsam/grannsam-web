@@ -5,6 +5,7 @@ import { portalSupabase } from "@/lib/portal/supabase";
 import { resolveScope, withScope } from "@/lib/portal/scope";
 import { formatDateTime } from "@/lib/portal/format";
 import { Alert } from "../../Alert";
+import { Icon } from "../../Icon";
 import { putDownReport, reopenReport, resolveReport, takeReport } from "../actions";
 import { isOpen, statusOf } from "../status";
 
@@ -92,7 +93,8 @@ export default async function ReportDetail({
   return (
     <>
       <Link className="back-link" href={withScope("/arenden", scope, user)}>
-        ← Alla ärenden
+        <Icon name="back" size={16} />
+        Alla ärenden
       </Link>
 
       <div className="page-head">
@@ -107,15 +109,24 @@ export default async function ReportDetail({
 
       <Alert searchParams={query} />
 
-      <div className="panel form-card">
+      <div className="panel pad">
         <dl className="facts">
-          <dt>Beskrivning</dt>
+          <dt>
+            <Icon name="clipboard" size={15} />
+            Beskrivning
+          </dt>
           <dd className="prose">{report.description || "—"}</dd>
 
-          <dt>Plats</dt>
+          <dt>
+            <Icon name="map-pin" size={15} />
+            Plats
+          </dt>
           <dd>{report.location || "—"}</dd>
 
-          <dt>Hanteras av</dt>
+          <dt>
+            <Icon name="shield" size={15} />
+            Hanteras av
+          </dt>
           <dd>
             {report.admin?.full_name ?? "Ingen än"}
             {report.admin_accepted_at ? ` · taget ${formatDateTime(report.admin_accepted_at)}` : ""}
@@ -123,7 +134,10 @@ export default async function ReportDetail({
 
           {report.resolved_at && (
             <>
-              <dt>Avslutat</dt>
+              <dt>
+                <Icon name="check" size={15} />
+                Avslutat
+              </dt>
               <dd>{formatDateTime(report.resolved_at)}</dd>
             </>
           )}
@@ -137,7 +151,10 @@ export default async function ReportDetail({
 
           {chat?.id && (
             <>
-              <dt>Chatt</dt>
+              <dt>
+                <Icon name="chat" size={15} />
+                Chatt
+              </dt>
               <dd>
                 <Link href={withScope(`/chattar/${chat.id}`, scope, user)}>
                   Öppna ärendechatten
@@ -150,21 +167,20 @@ export default async function ReportDetail({
 
       {paths.length > 0 && (
         <div className="section">
-          <h2>Bilder ({paths.length})</h2>
+          <h2>
+            <Icon name="image" size={19} />
+            Bilder ({paths.length})
+          </h2>
           {signed.length === 0 ? (
             <div className="empty">Bilderna kunde inte visas här. De syns i appen.</div>
           ) : (
-            <div className="cards">
+            <div className="gallery">
               {signed.map((image) => (
                 <a key={image.path} href={image.url} target="_blank" rel="noreferrer">
                   {/* eslint-disable-next-line @next/next/no-img-element -- a signed, short-lived
                       Supabase URL cannot be optimised by next/image without allow-listing a host
                       that changes per project, and these are seen by a handful of admins. */}
-                  <img
-                    src={image.url}
-                    alt="Bild från anmälan"
-                    style={{ width: "100%", borderRadius: "var(--radius)", border: "1px solid var(--line)" }}
-                  />
+                  <img src={image.url} alt="Bild från anmälan" />
                 </a>
               ))}
             </div>
@@ -173,7 +189,10 @@ export default async function ReportDetail({
       )}
 
       <div className="section">
-        <h2>Åtgärder</h2>
+        <h2>
+          <Icon name="refresh" size={19} />
+          Åtgärder
+        </h2>
         <p className="hint">
           Samma steg som i appen: ta ärendet, lös det, eller skriv av det om det inte är något att
           göra. Allt syns för den som anmälde.
@@ -184,6 +203,7 @@ export default async function ReportDetail({
               {idField}
               {scopeField}
               <button type="submit" className="btn">
+                <Icon name="shield" size={17} />
                 {report.admin_id ? "Ta över ärendet" : "Ta ärendet"}
               </button>
             </form>
@@ -193,12 +213,18 @@ export default async function ReportDetail({
               <form action={resolveReport}>
                 {idField}
                 {scopeField}
-                <button type="submit" className="btn">Markera som löst</button>
+                <button type="submit" className="btn">
+                  <Icon name="check" size={17} />
+                  Markera som löst
+                </button>
               </form>
               <form action={putDownReport}>
                 {idField}
                 {scopeField}
-                <button type="submit" className="btn secondary">Skriv av</button>
+                <button type="submit" className="btn secondary">
+                  <Icon name="cross" size={17} />
+                  Skriv av
+                </button>
               </form>
             </>
           )}
@@ -206,7 +232,10 @@ export default async function ReportDetail({
             <form action={reopenReport}>
               {idField}
               {scopeField}
-              <button type="submit" className="btn secondary">Öppna igen</button>
+              <button type="submit" className="btn secondary">
+                <Icon name="refresh" size={17} />
+                Öppna igen
+              </button>
             </form>
           )}
         </div>

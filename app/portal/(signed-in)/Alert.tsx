@@ -1,4 +1,5 @@
 import { messageFor } from "@/lib/portal/feedback";
+import { Icon } from "./Icon";
 
 /**
  * Renders the banner a Server Action redirected back with. Unknown codes render nothing rather than
@@ -11,7 +12,8 @@ export function Alert({ searchParams }: { searchParams: Record<string, string | 
 
   return (
     <div className={`alert ${ok ? "ok" : "bad"}`} role="status">
-      {ok ?? bad}
+      <Icon name={ok ? "check" : "cross"} size={17} />
+      <span>{ok ?? bad}</span>
     </div>
   );
 }

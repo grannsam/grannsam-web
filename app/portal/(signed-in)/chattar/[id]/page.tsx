@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 import { requirePortalUser } from "@/lib/portal/session";
 import { portalSupabase } from "@/lib/portal/supabase";
 import { markChatRead } from "@/lib/portal/chat-read";
+import { signStored } from "@/lib/portal/storage";
 import { formatDateTime } from "@/lib/portal/format";
 import { Alert } from "../../Alert";
+import { Avatar, Icon } from "../../Icon";
 import { sendChatMessage } from "../actions";
 import { DELETED_SENTINEL, contextLabel } from "../chat";
 
@@ -19,7 +21,7 @@ interface Row {
   message_type: string | null;
   is_system_message: boolean | null;
   metadata: Record<string, unknown> | null;
-  sender: { full_name: string | null } | null;
+  sender: { full_name: string | null; avatar_url: string | null } | null;
 }
 
 export default async function ChatDetail({
@@ -56,7 +58,7 @@ export default async function ChatDetail({
 
   const { data, error } = await supabase
     .from("messages")
-    .select("id, created_at, sender_id, message, message_type, is_system_message, metadata, sender:sender_id (full_name)")
+    .select("id, created_at, sender_id, message, message_type, is_system_message, metadata, sender:sender_id (full_name, avatar_url)")
     .eq("chat_id", id)
     // Newest 400, then reversed for display. Ordering ascending with a limit would have fetched the
     // OLDEST 400 — on a long thread that shows the beginning of a conversation and hides the reply
@@ -82,6 +84,11 @@ export default async function ChatDetail({
     }
   }
 
+  const senderAvatars = await signStored(
+    "avatars",
+    messages.map((m) => m.sender?.avatar_url ?? null),
+  );
+
   // Marking read is a write during a render, which is why the list links set prefetch={false}:
   // without that, hovering a row would mark it read. Opening the thread is the deliberate act.
   if (canWrite) await markChatRead(id, user.id);
@@ -89,7 +96,8 @@ export default async function ChatDetail({
   return (
     <>
       <Link className="back-link" href="/chattar">
-        ← Alla chattar
+        <Icon name="back" size={16} />
+        Alla chattar
       </Link>
 
       <div className="page-head">
@@ -131,7 +139,19 @@ export default async function ChatDetail({
               }
 
               return (
-                <div key={message.id} className={`bubble ${mine ? "mine" : "theirs"}`}>
+                <div key={message.id} className={`bubble-row ${mine ? "mine" : "theirs"}`}>
+                  {!mine && (
+                    <Avatar
+                      name={message.sender?.full_name ?? null}
+                      src={
+                        message.sender?.avatar_url
+                          ? senderAvatars.get(message.sender.avatar_url)
+                          : null
+                      }
+                      size={30}
+                    />
+                  )}
+                  <div className="bubble">
                   {!mine && <div className="who">{message.sender?.full_name ?? "Okänd"}</div>}
                   {deleted ? (
                     <div className="text attachment">Meddelandet togs bort</div>
@@ -139,11 +159,7 @@ export default async function ChatDetail({
                     <a href={imageUrl} target="_blank" rel="noreferrer">
                       {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed
                           Supabase URL; next/image would need a per-project remote host allow-list. */}
-                      <img
-                        src={imageUrl}
-                        alt="Bild i chatten"
-                        style={{ maxWidth: "100%", borderRadius: 10, display: "block" }}
-                      />
+                      <img src={imageUrl} alt="Bild i chatten" />
                     </a>
                   ) : message.message_type === "image" || message.message_type === "file" ? (
                     <div className="text attachment">
@@ -153,6 +169,7 @@ export default async function ChatDetail({
                     <div className="text">{message.message}</div>
                   )}
                   <div className="at">{formatDateTime(message.created_at)}</div>
+                  </div>
                 </div>
               );
             })}
@@ -170,6 +187,7 @@ export default async function ChatDetail({
               aria-label="Meddelande"
             />
             <button type="submit" className="btn">
+              <Icon name="send" size={17} />
               Skicka
             </button>
           </form>
@@ -182,8 +200,11 @@ export default async function ChatDetail({
 
       {messages.length >= 400 && (
         <div className="notice">
-          <strong>Visar de 400 senaste meddelandena</strong>
-          Äldre meddelanden finns i appen. Portalen laddar inte hela historiken i en sida.
+          <Icon name="clock" size={18} />
+          <div>
+            <strong>Visar de 400 senaste meddelandena</strong>
+            Äldre meddelanden finns i appen. Portalen laddar inte hela historiken i en sida.
+          </div>
         </div>
       )}
     </>

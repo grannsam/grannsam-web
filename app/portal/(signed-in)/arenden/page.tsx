@@ -5,6 +5,7 @@ import { resolveScope, type Scope } from "@/lib/portal/scope";
 import { formatWhen, preview } from "@/lib/portal/format";
 import { Alert } from "../Alert";
 import { CommunityPicker } from "../CommunityPicker";
+import { Icon } from "../Icon";
 import { isOpen, statusOf } from "./status";
 
 export const dynamic = "force-dynamic";
@@ -66,13 +67,13 @@ export default async function ArendenPage({
 
       <Alert searchParams={params} />
 
-      <Group title="Obemannade" hint="Ingen har tagit dessa än." reports={unclaimed} scope={scope} isSuper={user.isSuperAdmin} empty="Inga obemannade ärenden." />
-      <Group title="Mina ärenden" hint="Ärenden du har tagit och som inte är avslutade." reports={mine} scope={scope} isSuper={user.isSuperAdmin} empty="Du har inga pågående ärenden." />
+      <Group title="Obemannade" icon="clock" hint="Ingen har tagit dessa än." reports={unclaimed} scope={scope} isSuper={user.isSuperAdmin} empty="Inga obemannade ärenden." />
+      <Group title="Mina ärenden" icon="clipboard" hint="Ärenden du har tagit och som inte är avslutade." reports={mine} scope={scope} isSuper={user.isSuperAdmin} empty="Du har inga pågående ärenden." />
       {others.length > 0 && (
-        <Group title="Andra administratörer" hint="Pågår, men någon annan i styrelsen äger dem." reports={others} scope={scope} isSuper={user.isSuperAdmin} empty="" />
+        <Group title="Andra administratörer" icon="users" hint="Pågår, men någon annan i styrelsen äger dem." reports={others} scope={scope} isSuper={user.isSuperAdmin} empty="" />
       )}
       {closed.length > 0 && (
-        <Group title="Avslutade" hint="Lösta och avskrivna ärenden." reports={closed} scope={scope} isSuper={user.isSuperAdmin} empty="" />
+        <Group title="Avslutade" icon="check" hint="Lösta och avskrivna ärenden." reports={closed} scope={scope} isSuper={user.isSuperAdmin} empty="" />
       )}
     </>
   );
@@ -80,6 +81,7 @@ export default async function ArendenPage({
 
 function Group({
   title,
+  icon,
   hint,
   reports,
   scope,
@@ -87,6 +89,7 @@ function Group({
   empty,
 }: {
   title: string;
+  icon: string;
   hint: string;
   reports: Report[];
   scope: Scope;
@@ -96,48 +99,70 @@ function Group({
   return (
     <div className="section">
       <h2>
-        {title} {reports.length > 0 && <span className="badge grey">{reports.length}</span>}
+        <Icon name={icon} size={19} />
+        {title}
+        {reports.length > 0 && <span className="badge grey">{reports.length}</span>}
       </h2>
       <p className="hint">{hint}</p>
       {reports.length === 0 ? (
         <div className="empty">{empty}</div>
       ) : (
-        <div className="panel">
-          <ul className="rows">
-            {reports.map((report) => {
-              const status = statusOf(report.status);
-              const imageCount = Array.isArray(report.images) ? report.images.length : 0;
-              return (
-                <li key={report.id}>
-                  <Link
-                    className="row"
-                    href={
-                      isSuper && scope.communityId
-                        ? `/arenden/${report.id}?forening=${scope.communityId}`
-                        : `/arenden/${report.id}`
-                    }
-                  >
-                    <div className="grow">
-                      <div className="title">
-                        {report.title}
-                        <span className={`badge ${status.tone}`}>{status.label}</span>
-                        {imageCount > 0 && <span className="badge grey">{imageCount} bild{imageCount === 1 ? "" : "er"}</span>}
-                      </div>
-                      <div className="sub">{preview(report.description, 110) || "Ingen beskrivning"}</div>
-                      <div className="sub">
-                        {report.reporter?.full_name ?? "Okänd"}
-                        {report.location ? ` · ${report.location}` : ""}
-                        {report.admin?.full_name ? ` · hanteras av ${report.admin.full_name}` : ""}
-                      </div>
+        <ul className="stack">
+          {reports.map((report) => {
+            const status = statusOf(report.status);
+            const imageCount = Array.isArray(report.images) ? report.images.length : 0;
+            return (
+              <li key={report.id}>
+                <Link
+                  className="tile"
+                  href={
+                    isSuper && scope.communityId
+                      ? `/arenden/${report.id}?forening=${scope.communityId}`
+                      : `/arenden/${report.id}`
+                  }
+                >
+                  <div className="grow">
+                    <div className="title">
+                      {report.title}
+                      <span className={`badge ${status.tone}`}>{status.label}</span>
+                      {imageCount > 0 && (
+                        <span className="badge grey">
+                          <Icon name="image" />
+                          {imageCount}
+                        </span>
+                      )}
                     </div>
-                    <span className="when">{formatWhen(report.created_at)}</span>
-                    <span className="chev">›</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+                    <div className="sub clamp">
+                      {preview(report.description, 130) || "Ingen beskrivning"}
+                    </div>
+                    <div className="meta">
+                      <Icon name="users" size={14} />
+                      {report.reporter?.full_name ?? "Okänd"}
+                      {report.location && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <Icon name="map-pin" size={14} />
+                          {report.location}
+                        </>
+                      )}
+                      {report.admin?.full_name && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <Icon name="shield" size={14} />
+                          {report.admin.full_name}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <span className="when">{formatWhen(report.created_at)}</span>
+                  <span className="chev">
+                    <Icon name="chevron" size={20} />
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

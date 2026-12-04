@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Icon } from "./Icon";
 
 export interface NavItem {
   href: string;
   label: string;
   /** Built yet? Items that are not render as a dimmed row with a "Snart" badge. */
   ready: boolean;
+  /** Name from the Icon set. The app labels these same sections with the same symbols. */
+  icon?: string;
   /** Things waiting for someone. Zero and undefined both render nothing. */
   count?: number;
 }
@@ -26,7 +29,8 @@ export function PortalNav({ items }: { items: NavItem[] }) {
         if (!item.ready) {
           return (
             <a key={item.href} aria-disabled="true" style={{ color: "var(--muted)", cursor: "default" }}>
-              {item.label}
+              {item.icon && <Icon name={item.icon} />}
+              <span className="label">{item.label}</span>
               <span className="soon">Snart</span>
             </a>
           );
@@ -34,7 +38,8 @@ export function PortalNav({ items }: { items: NavItem[] }) {
 
         return (
           <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined}>
-            {item.label}
+            {item.icon && <Icon name={item.icon} />}
+            <span className="label">{item.label}</span>
             {item.count && item.count > 0 ? (
               <span className="count" aria-label={`${item.count} väntar`}>
                 {item.count}
