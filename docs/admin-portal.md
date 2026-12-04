@@ -48,7 +48,16 @@ Criipto                 QR code (urn:grn:authn:se:bankid:another-device:qr), use
                          verifyOtp(hashed_token) → session cookies → /
 ```
 
-Three decisions in there that are not arbitrary:
+**QR only.** A second button offered "BankID på den här enheten" (`same-device`) and is gone.
+Same-device hands off to a `bankid://` URL; on a machine without the BankID desktop program
+associated with the browser, nothing happens at all — no error, no fallback, a dead page. Admins
+work on laptops where that program is usually absent, so it failed more often than it worked, and a
+login screen with a button that sometimes does nothing is worse than one with a single button that
+always works. `BANKID_ACR.sameDevice` is still exported for whenever this grows real detection of
+the handler. The login page now spells out the three steps, because an admin who has only ever
+used BankID by tapping a link does not necessarily know to press the QR symbol in the app.
+
+Three further decisions that are not arbitrary:
 
 **Code flow, not `response_type=id_token` + `form_post`.** The implicit variant looks simpler — no
 token exchange — and is a trap. A `form_post` response arrives as a cross-site POST, and a
@@ -184,16 +193,91 @@ signed out until they reloaded twice.
 |---|---|
 | BankID sign-in, session, admin/superadmin gate | ✅ |
 | Shell with the app's admin navigation | ✅ |
-| Home — read-only counts for the admin's förening | ✅ |
-| Anslag (announcements CRUD) | — |
-| Medlemmar (member management) | — |
-| Ärenden (reported issues) | — |
-| Chattar | — |
-| Föreningar (superadmin: create a community) | — |
+| Home — read-only counts, and what is waiting for a human | ✅ |
+| Anslag — create, edit, delete, pin/unpin | ✅ |
+| Medlemmar — approve, reject, reset, admin on/off, ban/unban, superadmin on/off | ✅ |
+| Ärenden — take, resolve, put down, reopen, images | ✅ |
+| Chattar — read every thread you are in, reply, unread marking | ✅ |
+| Föreningar — superadmin: list, create, edit | ✅ |
+
+What is deliberately NOT here: sending images or files in a chat (needs an upload to the private
+`chat-images` bucket plus `metadata.image_path`, and a row the app cannot render is worse than no
+feature); deleting accounts (only `delete-account`, see below); creating chats (the app and the
+`create_chat_for_report` trigger own that); renaming or moving a member (the trigger permits a super
+admin to, but the app offers it nowhere, so the portal would be inventing a capability).
 
 Unbuilt nav items render as a dimmed row marked "Snart" rather than a link. A nav that promises a
 page and delivers a 404 is worse than one that admits the page is not there, and stub pages would
 only have to be written, reviewed and deleted.
+
+## How the pages are built
+
+**Server Components, Server Actions, and no client bundle to speak of.** Every page is a Server
+Component; every mutation is a Server Action reached by a plain `<form action={…}>`. The only Client
+Component in the portal is the nav, and only because it reads `usePathname()` to highlight the
+current section.
+
+**An action reports back by redirecting with a code.** `?ok=anslag-skapat`, `?fel=egen-profil`, and
+`lib/portal/feedback.ts` maps the code to a Swedish sentence. The alternative, `useActionState`,
+would turn every page with a form into a Client Component, ship React state to the browser for a
+result the server already has, and stop working without JavaScript. A redirect also leaves a URL
+that is safe to reload — the POST is not re-submitted — and an unknown code renders nothing rather
+than echoing the query string back onto the page.
+
+**`community_id` is never a form field.** It comes from the session every time. A hidden input would
+make the förening an access-control surface; RLS would refuse a foreign id, but not sending one
+means there is nothing to refuse. A super admin's `?forening=` picker is the one exception, and it
+is read only for a super admin — for a BRF admin the parameter is ignored outright rather than
+validated, so a hand-edited URL does not even render an empty page for another förening.
+
+**Column-level grants, not just RLS.** This is the one thing that will bite anyone extending the
+portal. `authenticated` has **no table-level UPDATE** on several tables, only a column grant:
+
+| table | `authenticated` may UPDATE |
+|---|---|
+| `reports` | `status`, `admin_id`, `admin_accepted_at`, `resolved_at` |
+| `announcements` | `content`, `headline`, `expiration_date`, `pin` |
+| `chats` | `last_message`, `last_message_at`, `last_message_sender_id`, `status`, `updated_at` |
+| `messages` | `message`, `metadata` |
+| `profiles`, `communities`, `chat_participants` | the whole table |
+
+Writing one column outside the grant fails the **entire** statement with
+`permission denied for table reports` — which reads like a policy problem and is not one. The report
+actions were written with a harmless-looking `updated_at` in the patch and were refused every single
+time until it was removed. `tsc` cannot see this, and neither can a code review that only checks
+the policies.
+
+**Opening a chat marks it read, so the chat list uses `prefetch={false}`.** App-router prefetch on
+hover would otherwise mark threads read that nobody looked at.
+
+**The chat list is driven from `chat_participants`, not `chats`.** A super admin can *see* every
+chat through `chats_select`, which is not the same as being in one. An inbox listing threads nobody
+addressed to you would be noise, so staff see the same list as a BRF admin — and a thread you can
+read but not post in renders read-only rather than offering a compose box that would be refused.
+
+**Messages load newest-first and are reversed for display.** Ascending with a `limit` fetches the
+*oldest* 400, which on a long thread shows the beginning of a conversation and hides the reply the
+admin came to read, while still looking like a complete chat.
+
+## Verified against dev
+
+Neither `tsc` nor `next build` can check a PostgREST select string or a column grant, so both were
+checked for real against the dev backend on 2026-12-04, as the signed-in admin, using the same
+HS256 token-minting the app's `tests/rls` suite uses:
+
+- **All 17 selects** the portal issues parse and return rows under RLS — including every embedded
+  relation (`author:created_by (full_name)`, `banned_by:admin_banned_by (full_name)`, and so on),
+  which is exactly the class of thing that is only a string until the server reads it.
+- **Every write path**, reversibly: announcement insert → pin (clearing the förening's existing pin,
+  then restoring it) → update → delete; the guard trigger refusing `is_admin` on one's own profile
+  with 42501, which is what the "egen-profil" message reports; a report taken and restored
+  field-for-field; and a message sent in a chat created for the purpose with nobody else in it,
+  then deleted — because `notify_member_thread_message` would otherwise push to a teammate's real
+  phone. Afterwards: no leftovers, and no förening with two pinned announcements.
+
+The scripts are not in the repo. They mint a user token from `SUPABASE_JWT_SECRET`, which is a
+test-only capability and does not belong next to production code; `tests/rls/clients.ts` in the app
+repo is the pattern to copy if this needs doing again.
 
 ## Open questions
 

@@ -1,37 +1,65 @@
 /*
- * Portal styling. Tokens taken from the marketing site (site/*.html) so the two surfaces look like
- * one product: #2c8526 is the brand green that the app icon and the leaf also use.
+ * Portal styling.
  *
- * Light only, deliberately. The marketing site is light-only and an admin tool that is the single
- * dark surface in the product reads as a different product. Worth revisiting once the portal is
- * rolled out to members.
+ * COLOURS ARE THE APP'S, not the marketing site's. Every token below is lifted from
+ * `src/styles/palette.ts` in the app repo so an admin moving between the phone and this portal sees
+ * one product: #FDFBF7 page, #2C8526 green, #262B2E ink, #8A8D9F muted, #D7D7D7 rules, and the chat
+ * bubble pair #F5EDD9 / #C9EEE3. Where this file needs a shade the app does not define — a hover
+ * green, a readable danger text colour — it is derived from one that it does, and marked.
+ *
+ * Light only, deliberately. The app is light-only; an admin tool that is the single dark surface in
+ * the product reads as a different product.
  */
 :root {
-  --green: #2c8526;
+  /* Straight from the app palette. */
+  --page: #fdfbf7;          /* PAGE_BACKGROUND */
+  --surface: #ffffff;        /* COLORS.white */
+  --ink: #262b2e;            /* COLORS.black */
+  --ink-2: #292e2c;          /* COLORS.black2 */
+  --muted: #8a8d9f;          /* COLORS.gray2 */
+  --line: #d7d7d7;           /* COLORS.gray1 */
+  --line-soft: #f6f6f6;      /* COLORS.lightGray */
+  --green: #2c8526;          /* COLORS.green */
+  --green-10: rgba(44, 133, 38, 0.1);  /* COLORS.lightGreen */
+  --green-20: rgba(44, 133, 38, 0.2);  /* COLORS.lightGreen_02 */
+  --red: #fe2121;            /* COLORS.red */
+  --yellow: #ffc700;         /* COLORS.yellow */
+  --carrot: #fe724e;         /* COLORS.carrot */
+  --cream: #f5edd9;          /* COLORS.chat_bubble_own / form_item_yellow */
+  --mint: #c9eee3;           /* COLORS.chat_bubble_others */
+  --dark-green: #026440;     /* palette.dark_green */
+
+  /* Derived, because the app has no equivalent: a pressed green and a danger dark enough for text
+   * on white (#fe2121 on white is ~3.0:1 and fails AA for body copy). */
   --green-dark: #1f6b1b;
-  --green-soft: #f1f7ef;
-  --ink: #111111;
-  --ink-soft: #5c5c5c;
-  --line: #dedede;
-  --line-strong: #bebebe;
-  --cream: #f5f1e1;
-  --surface: #ffffff;
-  --page: #fbfaf7;
-  --danger: #a3241b;
+  --danger-ink: #a3241b;
+  --danger-bg: #fdeceb;
+  --danger-line: #f0b5b0;
+
   --radius: 10px;
+  --radius-lg: 14px;
 }
 
 * { box-sizing: border-box; }
 
-/* Applied to a wrapper div, not <body>: the root layout owns <body> and the portal is nested
- * inside it, so there is no hook to put a class on there. */
+/* Applied to a wrapper div, not <body>: the root layout owns <body> and the portal is nested inside
+ * it, so there is no hook to put a class on there. */
 .portal-root {
   min-height: 100vh;
   background: var(--page);
   color: var(--ink);
+  font-family: var(--font-body), system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 16px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+}
+
+.portal-root h1,
+.portal-root h2,
+.portal-root h3 {
+  font-family: var(--font-heading), Georgia, serif;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .portal-shell { display: flex; min-height: 100vh; }
@@ -48,9 +76,9 @@
   gap: 18px;
 }
 
-.portal-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
-.portal-brand strong { font-size: 18px; letter-spacing: -0.01em; }
-.portal-brand span { color: var(--ink-soft); font-size: 12px; display: block; }
+.portal-brand { display: flex; align-items: baseline; gap: 8px; padding: 0 8px; }
+.portal-brand strong { font-family: var(--font-heading), Georgia, serif; font-size: 20px; color: var(--green); }
+.portal-brand span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
 
 .portal-nav { display: flex; flex-direction: column; gap: 2px; }
 .portal-nav a {
@@ -64,39 +92,61 @@
   text-decoration: none;
   font-size: 15px;
 }
-.portal-nav a:hover { background: var(--green-soft); }
-.portal-nav a[aria-current="page"] { background: var(--green); color: #fff; font-weight: 600; }
+.portal-nav a:hover { background: var(--green-10); }
+.portal-nav a[aria-current="page"] { background: var(--green); color: #fff; font-weight: 500; }
+.portal-nav .count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: var(--green-10);
+  color: var(--green);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-weight: 500;
+}
+.portal-nav a[aria-current="page"] .count { background: rgba(255, 255, 255, 0.22); color: #fff; }
 .portal-nav .soon {
   font-size: 11px;
-  color: var(--ink-soft);
-  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  border: 1px solid var(--line);
   border-radius: 999px;
   padding: 1px 7px;
   white-space: nowrap;
 }
-.portal-nav a[aria-current="page"] .soon { color: #fff; border-color: rgba(255, 255, 255, 0.5); }
 
 .portal-who { margin-top: auto; border-top: 1px solid var(--line); padding: 12px 8px 0; font-size: 13px; }
-.portal-who .name { font-weight: 600; }
-.portal-who .role { color: var(--ink-soft); }
+.portal-who .name { font-weight: 500; }
+.portal-who .role { color: var(--muted); }
 .portal-signout {
   margin-top: 10px;
   width: 100%;
   background: none;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 8px;
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+  color: var(--ink);
 }
 .portal-signout:hover { border-color: var(--ink); }
 
 /* ── Main ────────────────────────────────────────────────────────────── */
-.portal-main { flex: 1 1 auto; padding: 28px 32px 56px; max-width: 1100px; }
-.portal-main h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.02em; }
-.portal-main .lede { color: var(--ink-soft); margin: 0 0 26px; }
+.portal-main { flex: 1 1 auto; padding: 28px 32px 56px; max-width: 1100px; width: 100%; }
+.portal-main h1 { font-size: 28px; margin: 0 0 4px; }
+.portal-main .lede { color: var(--muted); margin: 0 0 26px; }
 
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+.back-link {
+  display: inline-block;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 14px;
+  margin: 0 0 12px;
+}
+.back-link:hover { color: var(--ink); text-decoration: underline; }
+
+/* ── Cards / stats ───────────────────────────────────────────────────── */
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
 .card {
   background: var(--surface);
@@ -104,13 +154,15 @@
   border-radius: var(--radius);
   padding: 16px;
 }
-.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); margin: 0 0 8px; }
-.card .value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
-.card p { margin: 6px 0 0; color: var(--ink-soft); font-size: 14px; }
+.card h2 { font-family: var(--font-body), sans-serif; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 8px; font-weight: 500; }
+.card .value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.card p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+a.card { text-decoration: none; color: inherit; display: block; }
+a.card:hover { border-color: var(--green); }
 
 .notice {
   background: var(--cream);
-  border: 1px solid var(--line-strong);
+  border: 1px solid #e3d7b4;
   border-radius: var(--radius);
   padding: 14px 16px;
   margin: 24px 0 0;
@@ -118,34 +170,195 @@
 }
 .notice strong { display: block; margin-bottom: 4px; }
 
+/* ── Sections ────────────────────────────────────────────────────────── */
+.section { margin: 32px 0 0; }
+.section > h2 { font-size: 19px; margin: 0 0 2px; }
+.section > .hint { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.panel + .panel { margin-top: 12px; }
+
+.empty {
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 22px 18px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* ── Rows (used for members, reports, chats, announcements) ──────────── */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li { border-top: 1px solid var(--line-soft); }
+.rows > li:first-child { border-top: none; }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  text-decoration: none;
+  color: inherit;
+}
+a.row:hover { background: var(--green-10); }
+.row .grow { flex: 1 1 auto; min-width: 0; }
+.row .title { font-weight: 500; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row .sub { color: var(--muted); font-size: 13px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .when { color: var(--muted); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.row .chev { color: var(--line); font-size: 18px; }
+
+/* ── Badges ──────────────────────────────────────────────────────────── */
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.badge.green { background: var(--green-10); color: var(--dark-green); border-color: var(--green-20); }
+.badge.grey { background: var(--line-soft); color: var(--muted); border-color: var(--line); }
+.badge.amber { background: #fff6d8; color: #7a5b00; border-color: #f0dca0; }
+.badge.red { background: var(--danger-bg); color: var(--danger-ink); border-color: var(--danger-line); }
+.badge.pin { background: var(--cream); color: #6b5a24; border-color: #e3d7b4; }
+
+/* ── Buttons ─────────────────────────────────────────────────────────── */
+.btn {
+  display: inline-block;
+  background: var(--green);
+  color: #fff;
+  border: 1px solid var(--green);
+  text-decoration: none;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 500;
+  font-size: 15px;
+  cursor: pointer;
+  text-align: center;
+}
+.btn:hover { background: var(--green-dark); border-color: var(--green-dark); }
+.btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+.btn.secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.btn.secondary:hover { background: var(--line-soft); border-color: var(--ink); }
+.btn.destructive { background: var(--surface); color: var(--danger-ink); border-color: var(--danger-line); }
+.btn.destructive:hover { background: var(--danger-bg); }
+.btn.small { padding: 6px 12px; font-size: 14px; }
+
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* ── Forms ───────────────────────────────────────────────────────────── */
+.form { display: flex; flex-direction: column; gap: 14px; }
+.form .field { display: flex; flex-direction: column; gap: 5px; }
+.form label { font-size: 14px; font-weight: 500; }
+.form .help { font-size: 13px; color: var(--muted); }
+.form input[type="text"],
+.form input[type="date"],
+.form input[type="number"],
+.form select,
+.form textarea {
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  width: 100%;
+  max-width: 100%;
+}
+.form textarea { min-height: 120px; resize: vertical; line-height: 1.5; }
+.form input:focus-visible,
+.form select:focus-visible,
+.form textarea:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; border-color: var(--green); }
+.form .checkbox { flex-direction: row; align-items: center; gap: 9px; }
+.form .checkbox input { width: auto; }
+.form-card { padding: 18px; }
+.form-card > h2 { font-size: 18px; margin: 0 0 14px; }
+
+/* ── Alerts (server-action results) ─────────────────────────────────── */
+.alert {
+  border-radius: var(--radius);
+  padding: 11px 14px;
+  font-size: 14px;
+  margin: 0 0 16px;
+  border: 1px solid;
+}
+.alert.ok { background: var(--green-10); border-color: var(--green-20); color: var(--dark-green); }
+.alert.bad { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger-ink); }
+
+/* ── Definition list for detail pages ────────────────────────────────── */
+.facts { margin: 0; display: grid; grid-template-columns: minmax(130px, auto) 1fr; gap: 8px 18px; font-size: 15px; }
+.facts dt { color: var(--muted); font-size: 14px; }
+.facts dd { margin: 0; }
+
+.prose { white-space: pre-wrap; line-height: 1.6; }
+
+/* ── Chat ────────────────────────────────────────────────────────────── */
+.chat-log { display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+.bubble { max-width: 68%; padding: 10px 13px; border-radius: 14px; font-size: 15px; }
+.bubble .who { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+.bubble .text { white-space: pre-wrap; word-wrap: break-word; }
+.bubble .at { font-size: 11px; color: var(--muted); margin-top: 4px; text-align: right; font-variant-numeric: tabular-nums; }
+.bubble.mine { align-self: flex-end; background: var(--cream); }
+.bubble.theirs { align-self: flex-start; background: var(--mint); }
+.bubble.system {
+  align-self: center;
+  background: var(--line-soft);
+  color: var(--muted);
+  font-size: 13px;
+  max-width: 80%;
+  text-align: center;
+  border-radius: 999px;
+  padding: 6px 14px;
+}
+.bubble.attachment { font-style: italic; color: var(--ink-2); }
+
+.chat-compose { border-top: 1px solid var(--line); padding: 14px 18px; display: flex; gap: 10px; align-items: flex-end; }
+.chat-compose textarea { flex: 1 1 auto; min-height: 56px; }
+
 /* ── Auth pages ──────────────────────────────────────────────────────── */
 .auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
 .auth-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 32px;
+  border-radius: var(--radius-lg);
+  padding: 34px;
   max-width: 440px;
   width: 100%;
 }
-.auth-card h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.02em; }
-.auth-card p { color: var(--ink-soft); margin: 0 0 20px; }
-.auth-card .btn {
-  display: block;
-  text-align: center;
-  background: var(--green);
-  color: #fff;
-  text-decoration: none;
-  padding: 13px 18px;
-  border-radius: var(--radius);
-  font-weight: 600;
+.auth-card .mark { font-family: var(--font-heading), Georgia, serif; font-size: 15px; color: var(--green); letter-spacing: 0.02em; }
+.auth-card h1 { font-size: 26px; margin: 4px 0 6px; }
+.auth-card > p { color: var(--muted); margin: 0 0 22px; }
+.auth-card .btn { display: block; width: 100%; padding: 13px 18px; font-size: 16px; }
+.auth-steps { list-style: none; margin: 0 0 22px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.auth-steps li { display: flex; gap: 11px; align-items: flex-start; font-size: 14px; color: var(--ink-2); }
+.auth-steps .n {
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--green-10);
+  color: var(--dark-green);
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  margin-top: 1px;
 }
-.auth-card .btn:hover { background: var(--green-dark); }
-.auth-card .alt { display: block; text-align: center; margin-top: 12px; font-size: 14px; color: var(--ink-soft); }
+.auth-foot { margin: 18px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .auth-error {
-  background: #fdeceb;
-  border: 1px solid #f0b5b0;
-  color: var(--danger);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-line);
+  color: var(--danger-ink);
   border-radius: var(--radius);
   padding: 11px 14px;
   margin: 0 0 18px;
@@ -157,4 +370,7 @@
   .portal-sidebar { width: 100%; flex: none; border-right: none; border-bottom: 1px solid var(--line); }
   .portal-who { margin-top: 8px; }
   .portal-main { padding: 20px 16px 48px; }
+  .facts { grid-template-columns: 1fr; gap: 2px 0; }
+  .facts dd { margin-bottom: 10px; }
+  .bubble { max-width: 86%; }
 }

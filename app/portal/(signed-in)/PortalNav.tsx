@@ -8,33 +8,41 @@ export interface NavItem {
   label: string;
   /** Built yet? Items that are not render as a dimmed row with a "Snart" badge. */
   ready: boolean;
+  /** Things waiting for someone. Zero and undefined both render nothing. */
+  count?: number;
 }
 
-/**
- * Unbuilt items are deliberately not links. A nav that promises a page and delivers a 404 is worse
- * than one that says "Snart" — and stub pages would have to be written, reviewed and then deleted.
- */
 export function PortalNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
 
   return (
     <nav className="portal-nav" aria-label="Huvudmeny">
-      {items.map((item) =>
-        item.ready ? (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={pathname === item.href ? "page" : undefined}
-          >
+      {items.map((item) => {
+        // A section is current for its own page and everything under it, so /medlemmar/<id> keeps
+        // Medlemmar highlighted. "/" would otherwise match every path.
+        const current =
+          item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+        if (!item.ready) {
+          return (
+            <a key={item.href} aria-disabled="true" style={{ color: "var(--muted)", cursor: "default" }}>
+              {item.label}
+              <span className="soon">Snart</span>
+            </a>
+          );
+        }
+
+        return (
+          <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined}>
             {item.label}
+            {item.count && item.count > 0 ? (
+              <span className="count" aria-label={`${item.count} väntar`}>
+                {item.count}
+              </span>
+            ) : null}
           </Link>
-        ) : (
-          <a key={item.href} aria-disabled="true" style={{ color: "var(--ink-soft)", cursor: "default" }}>
-            {item.label}
-            <span className="soon">Snart</span>
-          </a>
-        ),
-      )}
+        );
+      })}
     </nav>
   );
 }
