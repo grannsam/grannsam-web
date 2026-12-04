@@ -1,0 +1,783 @@
+/*
+ * Portal styling.
+ *
+ * COLOURS ARE THE APP'S. Every token below is lifted from `src/styles/palette.ts` in the app repo so
+ * an admin moving between the phone and this portal sees one product: #FDFBF7 page, #2C8526 green,
+ * #262B2E ink, #D7D7D7 rules, the chat bubble pair #F5EDD9 / #C9EEE3, and #FF9800 for the admin
+ * ring (`shared/constants/admin.ts`). TYPOGRAPHY is grannsam.nu's — see `layout.tsx` for why.
+ *
+ * SHAPES ARE THE APP'S TOO, which is the part this file kept getting wrong. The app's lists are
+ * white cards carrying ONE 40px round visual on the left — an avatar when there is a person, a
+ * tinted circle with an icon when there is not (`features/inbox/components/ChatListCard.tsx`, which
+ * documents that rule at length). Its feed leads with the author's face and a large, light title
+ * (`features/posts/components/items/PostCard.tsx`). Nothing in the app is a bordered row, a rounded
+ * square, or a line of upper-case chips, and while this file rendered those the portal read as a
+ * different, duller product.
+ *
+ * Light only, deliberately. The app is light-only; an admin tool that is the single dark surface in
+ * the product reads as a different product.
+ */
+:root {
+  /* Straight from the app palette. */
+  --page: #fdfbf7;           /* PAGE_BACKGROUND */
+  --surface: #ffffff;        /* COLORS.white */
+  --ink: #262b2e;            /* COLORS.black */
+  --ink-2: #292e2c;          /* COLORS.black2 */
+  /* #8a8d9f (COLORS.gray2) is 3.29:1 on white — it FAILS WCAG AA for small text, which is exactly
+   * why dates and metadata were hard to read. The app's own palette carries darker greys, so
+   * secondary text uses those and gray2 survives only for decorative icons, where contrast
+   * requirements do not apply. Measured on #ffffff: #5c5c5c = 6.69:1, #757575 = 4.61:1. */
+  --muted: #5c5c5c;          /* palette.dark_grey — secondary TEXT, anywhere */
+  --muted-2: #757575;        /* palette.text_secondary — 4.61:1, so WHITE SURFACES ONLY. On the
+                              * cream page it is 4.46:1 and on a chat bubble 3.95:1, both failing;
+                              * use --muted there. */
+  --icon-faint: #a8aab5;     /* derived from COLORS.gray2 — decorative icons only, never text */
+  --line: #d7d7d7;           /* COLORS.gray1 */
+  --line-soft: #f1efea;      /* a hairline that reads on both white and the cream page */
+  --wash: #f6f6f6;           /* COLORS.lightGray */
+  --green: #2c8526;          /* COLORS.green */
+  --green-10: rgba(44, 133, 38, 0.1);  /* COLORS.lightGreen */
+  --green-20: rgba(44, 133, 38, 0.2);  /* COLORS.lightGreen_02 */
+  --red: #fe2121;            /* COLORS.red */
+  --yellow: #ffc700;         /* COLORS.yellow */
+  --amber-ring: #ff9800;     /* ADMIN_BADGE.iconColor — the app's admin ring, nothing else */
+  --cream: #f5edd9;          /* COLORS.chat_bubble_own / form_item_yellow */
+  --mint: #c9eee3;           /* COLORS.chat_bubble_others */
+  --dark-green: #026440;     /* palette.dark_green */
+
+  /* Derived, because the app has no equivalent: a pressed green, a danger dark enough for text on
+   * white (#fe2121 is ~3.0:1 and fails AA for body copy), and amber ink for the same reason. */
+  --green-dark: #1f6b1b;
+  --danger-ink: #a3241b;
+  --danger-bg: #fdeceb;
+  --danger-line: #f0b5b0;
+  --amber-ink: #7a5600;
+  --amber-bg: #fff6e0;
+
+  --r-sm: 10px;              /* the app's own borderRadius: 10 */
+  --r: 14px;
+  --r-lg: 18px;
+
+  /* The app's card elevation, translated: shadowOffset {0,2}, shadowOpacity 0.1, shadowRadius 3.
+   * Cards in the app are floating surfaces, not rows divided by hairlines. */
+  --lift: 0 1px 2px rgba(38, 43, 46, 0.04), 0 2px 8px rgba(38, 43, 46, 0.06);
+  --lift-hover: 0 2px 4px rgba(38, 43, 46, 0.05), 0 10px 24px rgba(38, 43, 46, 0.1);
+}
+
+* { box-sizing: border-box; }
+
+/* Applied to a wrapper div, not <body>: the root layout owns <body> and the portal is nested inside
+ * it, so there is no hook to put a class on there. */
+.portal-root {
+  min-height: 100vh;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-body), system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15.5px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.portal-root h1,
+.portal-root h2,
+.portal-root h3 {
+  font-family: var(--font-display), "Bricolage Grotesque", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+}
+
+.portal-shell { display: flex; min-height: 100vh; }
+
+/* ── Sidebar ─────────────────────────────────────────────────────────── */
+.portal-sidebar {
+  width: 248px;
+  flex: 0 0 248px;
+  background: var(--surface);
+  border-right: 1px solid var(--line-soft);
+  padding: 24px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.portal-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
+.portal-brand .dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  font-family: var(--font-display), serif;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+.portal-brand .words { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.portal-brand strong { font-family: var(--font-display), serif; font-size: 18px; letter-spacing: -0.02em; }
+.portal-brand span { color: var(--muted-2); font-size: 11.5px; }
+
+.portal-nav { display: flex; flex-direction: column; gap: 2px; }
+.portal-nav a {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 12px;
+  border-radius: 999px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 14.5px;
+  font-weight: 500;
+  transition: background 120ms ease, color 120ms ease;
+}
+.portal-nav a .label { flex: 1 1 auto; }
+.portal-nav a svg { color: var(--icon-faint); flex: 0 0 auto; }
+.portal-nav a:hover { background: var(--green-10); color: var(--dark-green); }
+.portal-nav a:hover svg { color: var(--green); }
+.portal-nav a[aria-current="page"] { background: var(--green); color: #fff; font-weight: 600; }
+.portal-nav a[aria-current="page"] svg { color: #fff; }
+.portal-nav .count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: var(--green);
+  color: #fff;
+  border-radius: 999px;
+  min-width: 21px;
+  text-align: center;
+  padding: 1px 6px;
+  font-weight: 600;
+}
+.portal-nav a[aria-current="page"] .count { background: rgba(255, 255, 255, 0.25); }
+.portal-nav .soon {
+  font-size: 11px;
+  color: var(--muted); /* --muted-2 on --wash is 4.26:1 and fails AA at this size */
+  background: var(--wash);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.portal-who { margin-top: auto; border-top: 1px solid var(--line-soft); padding: 16px 8px 0; font-size: 13.5px; }
+.portal-who .me { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.portal-who .me > div { min-width: 0; }
+.portal-who .name { font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portal-who .role { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portal-signout {
+  margin-top: 14px;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--muted);
+}
+.portal-signout:hover { border-color: var(--ink); color: var(--ink); background: var(--wash); }
+
+/* ── Main ────────────────────────────────────────────────────────────── */
+.portal-main { flex: 1 1 auto; padding: 40px 44px 80px; max-width: 1080px; width: 100%; }
+.portal-main h1 { font-size: 34px; margin: 0 0 8px; }
+.portal-main .lede {
+  color: var(--muted);
+  margin: 0 0 32px;
+  font-size: 15.5px;
+  max-width: 62ch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 500;
+  margin: 0 0 16px;
+}
+.back-link:hover { color: var(--green); }
+
+/* ── Avatars ─────────────────────────────────────────────────────────── */
+/* The app's Avatar: a round image, and for an admin a ring in #FF9800 about 15% larger than the
+ * image (`components/ui/Avatar.tsx`). The ring is the app's admin mark and means the same thing
+ * here, so a face in any list already answers "is this someone from the board". */
+.ava { position: relative; flex: 0 0 auto; display: inline-grid; place-items: center; }
+.ava > .img,
+.ava > .initials {
+  border-radius: 999px;
+  object-fit: cover;
+  display: block;
+  background: var(--wash);
+}
+.ava > .initials {
+  display: grid;
+  place-items: center;
+  background: var(--green-10);
+  color: var(--dark-green);
+  font-weight: 700;
+  font-family: var(--font-body), sans-serif;
+  line-height: 1;
+}
+.ava.is-admin::after {
+  content: "";
+  position: absolute;
+  inset: -3.5px;
+  border-radius: 999px;
+  border: 2px solid var(--amber-ring);
+  pointer-events: none;
+}
+
+/* Overlapping faces: who is waiting, as people rather than as a number. */
+.ava-stack { display: flex; align-items: center; }
+.ava-stack > * { margin-left: -9px; box-shadow: 0 0 0 2.5px var(--surface); border-radius: 999px; }
+.ava-stack > *:first-child { margin-left: 0; }
+.ava-stack.on-cream > * { box-shadow: 0 0 0 2.5px var(--cream); }
+.ava-stack .more {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--wash);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Stat cards ──────────────────────────────────────────────────────── */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); gap: 14px; }
+.card {
+  position: relative;
+  background: var(--surface);
+  border-radius: var(--r);
+  box-shadow: var(--lift);
+  padding: 18px 20px 17px;
+}
+.card .mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--green-10);
+  color: var(--green);
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+}
+.card .value {
+  font-family: var(--font-display), serif;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.card h2 { font-family: var(--font-body), sans-serif; font-size: 14.5px; font-weight: 600; margin: 8px 0 0; letter-spacing: 0; }
+.card p { margin: 3px 0 0; color: var(--muted-2); font-size: 13px; }
+.card .go { position: absolute; top: 20px; right: 18px; color: var(--icon-faint); transition: transform 140ms ease, color 140ms ease; }
+a.card { text-decoration: none; color: inherit; display: block; transition: box-shadow 140ms ease, transform 140ms ease; }
+a.card:hover { box-shadow: var(--lift-hover); transform: translateY(-2px); }
+a.card:hover .go { color: var(--green); transform: translateX(3px); }
+.card.live .mark { background: var(--amber-bg); color: var(--amber-ink); }
+.card.live .value { color: var(--amber-ink); }
+
+/* ── The band: what is waiting for a human, with faces on it ─────────── */
+.band {
+  background: var(--cream);
+  border-radius: var(--r-lg);
+  padding: 22px 24px;
+  margin: 0 0 28px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+.band h2 { font-size: 21px; margin: 0 0 4px; }
+.band p { margin: 0; color: #5f5120; font-size: 14.5px; }
+.band .grow { flex: 1 1 260px; min-width: 0; }
+.band .faces { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+
+/* ── Sections ────────────────────────────────────────────────────────── */
+/* A heading, a count, and a hairline running out to the right. The tinted icon tiles that used to
+ * sit here put four heavy blocks on every page and made a list of things feel like a form. */
+.section { margin: 36px 0 0; }
+.section > h2 {
+  font-size: 19px;
+  margin: 0 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.section > h2 > svg { color: var(--green); flex: 0 0 auto; }
+.section > h2 > .n {
+  font-family: var(--font-body), sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--muted);
+  background: var(--wash);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-variant-numeric: tabular-nums;
+}
+.section > h2 > .rule { flex: 1 1 auto; height: 1px; background: var(--line-soft); min-width: 20px; }
+.section > .hint { color: var(--muted); font-size: 14px; margin: -6px 0 14px; max-width: 64ch; }
+
+/* ── Rows: one floating card each, one round visual, no dividers ─────── */
+.stack { display: flex; flex-direction: column; gap: 10px; list-style: none; margin: 0; padding: 0; }
+
+.tile {
+  position: relative;
+  background: var(--surface);
+  border-radius: var(--r);
+  box-shadow: var(--lift);
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-decoration: none;
+  color: inherit;
+  min-height: 72px;
+}
+a.tile { transition: box-shadow 140ms ease, transform 140ms ease; }
+a.tile:hover { box-shadow: var(--lift-hover); transform: translateY(-1px); }
+a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
+.tile .grow { flex: 1 1 auto; min-width: 0; }
+
+/* 17px/500 against 14.5 body and 13 metadata. The app's list title is 16/400 on a 24px line and
+ * goes bold only when something is unread; this is the same idea half a step up, because a desktop
+ * row is wider and needs more weight to hold the eye. */
+.tile .title {
+  font-weight: 500;
+  font-size: 17px;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  line-height: 1.35;
+}
+.tile .title a { color: inherit; text-decoration: none; }
+.tile .title a:hover { text-decoration: underline; text-decoration-color: var(--green-20); text-underline-offset: 3px; }
+.tile.unread .title { font-weight: 700; }
+.tile .sub { color: var(--muted); font-size: 14.5px; margin-top: 2px; line-height: 1.5; }
+.tile .sub.clamp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile.unread .sub { color: var(--ink-2); font-weight: 500; }
+.tile .meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-2);
+  font-size: 13px;
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+.tile .meta svg { color: var(--icon-faint); }
+.tile .meta .dot { color: var(--line); }
+.tile .meta .who { display: inline-flex; align-items: center; gap: 6px; }
+
+/* The right rail: time on top, a mark under it — the app's ChatListCard rightColumn. */
+.tile .rail {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 7px;
+  min-width: 52px;
+  align-self: flex-start;
+  padding-top: 2px;
+}
+.tile .when {
+  color: var(--muted-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tile .chev { color: var(--icon-faint); transition: transform 140ms ease, color 140ms ease; flex: 0 0 auto; }
+.tile .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: 0 0 auto; }
+.tile .thumb { width: 54px; height: 54px; border-radius: 10px; object-fit: cover; flex: 0 0 auto; background: var(--wash); }
+.tile .new-dot { width: 9px; height: 9px; border-radius: 999px; background: var(--green); flex: 0 0 auto; }
+
+/* A short rounded tick on the left edge, and only when a row is something other than ordinary.
+ * Scanning eighty rows for the two that need you should not require reading any of them. The app
+ * marks the same states with a 4px left border on its report card. */
+.tile::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: transparent;
+}
+.tile.accent-green::before,
+.tile.unread::before { background: var(--green); }
+.tile.accent-amber::before { background: var(--amber-ring); }
+.tile.accent-red::before { background: var(--red); }
+
+/* The leading visual: 44px, round, exactly one per row. An avatar when there is a person behind the
+ * row, a tinted circle with an icon when there is not. */
+.lead {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  background: var(--green-10);
+  color: var(--green);
+}
+.lead.amber { background: var(--amber-bg); color: var(--amber-ink); }
+.lead.red { background: var(--danger-bg); color: var(--danger-ink); }
+.lead.grey { background: var(--wash); color: var(--muted-2); }
+.lead.cream { background: var(--cream); color: #8a6d22; }
+.lead.mint { background: var(--mint); color: var(--dark-green); }
+
+.empty {
+  background: var(--surface);
+  border-radius: var(--r);
+  box-shadow: var(--lift);
+  padding: 30px 20px;
+  color: var(--muted-2);
+  font-size: 14px;
+  text-align: center;
+}
+.empty svg { color: var(--icon-faint); display: block; margin: 0 auto 8px; }
+
+/* ── Panels (where content really is one surface: a chat log, a form) ── */
+.panel { background: var(--surface); border-radius: var(--r); box-shadow: var(--lift); overflow: hidden; }
+.panel.pad { padding: 22px 24px; }
+
+/* ── Badges ──────────────────────────────────────────────────────────── */
+/* Sentence case, 12px. They were 11.5px upper-case with letter-spacing, which reads as an
+ * enterprise dashboard; nothing in the app shouts in capitals. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-body), sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.badge svg { width: 13px; height: 13px; }
+/* SOLID is the rarest, strongest thing on the page — staff. OUTLINE is a förening admin. They used
+ * to be the same chip with the same icon, which made the two roles indistinguishable at a glance in
+ * exactly the list where telling them apart matters. */
+.badge.solid { background: var(--green); color: #fff; }
+.badge.outline { background: var(--surface); color: var(--dark-green); box-shadow: inset 0 0 0 1.5px var(--green-20); }
+.badge.green { background: var(--green-10); color: var(--dark-green); }
+.badge.grey { background: var(--wash); color: var(--muted); }
+.badge.amber { background: var(--amber-bg); color: var(--amber-ink); }
+.badge.red { background: var(--danger-bg); color: var(--danger-ink); }
+.badge.pin { background: var(--cream); color: #6b5a24; }
+
+/* ── Buttons ─────────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: var(--green);
+  color: #fff;
+  border: 1px solid var(--green);
+  text-decoration: none;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14.5px;
+  cursor: pointer;
+  text-align: center;
+  line-height: 1.3;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.btn:hover { background: var(--green-dark); border-color: var(--green-dark); }
+.btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+.btn.secondary { background: var(--surface); color: var(--ink); border-color: var(--line); font-weight: 500; }
+.btn.secondary:hover { background: var(--wash); border-color: var(--muted); }
+.btn.destructive { background: var(--surface); color: var(--danger-ink); border-color: var(--danger-line); font-weight: 500; }
+.btn.destructive:hover { background: var(--danger-bg); }
+.btn.small { padding: 7px 14px; font-size: 13.5px; }
+.btn.small svg { width: 15px; height: 15px; }
+.btn.icon { padding: 0; width: 36px; height: 36px; border-radius: 999px; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--green); font-weight: 600; }
+.btn.ghost:hover { background: var(--green-10); border-color: transparent; }
+
+.btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+/* ── Disclosure: a form that stays out of the way until asked for ───── */
+.disclosure {
+  background: var(--surface);
+  border-radius: var(--r);
+  box-shadow: var(--lift);
+  overflow: hidden;
+}
+.disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14.5px;
+  list-style: none;
+  color: var(--dark-green);
+}
+.disclosure > summary::-webkit-details-marker { display: none; }
+.disclosure > summary:hover { background: var(--green-10); }
+.disclosure > summary .marker {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--green-10);
+  color: var(--green);
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  transition: transform 140ms ease;
+}
+.disclosure[open] > summary { border-bottom: 1px solid var(--line-soft); }
+.disclosure[open] > summary .marker { transform: rotate(45deg); }
+.disclosure .body { padding: 22px 20px; }
+
+/* ── Forms ───────────────────────────────────────────────────────────── */
+.form { display: flex; flex-direction: column; gap: 18px; }
+.form .field { display: flex; flex-direction: column; gap: 6px; }
+.form label { font-size: 13.5px; font-weight: 600; }
+.form .help { font-size: 13px; color: var(--muted); }
+.form input[type="text"],
+.form input[type="date"],
+.form select,
+.form textarea {
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 11px 14px;
+  width: 100%;
+  max-width: 100%;
+  transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+.form textarea { min-height: 120px; resize: vertical; line-height: 1.6; }
+.form input::placeholder,
+.form textarea::placeholder { color: var(--muted-2); }
+.form input:focus-visible,
+.form select:focus-visible,
+.form textarea:focus-visible {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--green-10);
+  background: var(--surface);
+}
+.form .checkbox { flex-direction: row; align-items: center; gap: 10px; }
+.form .checkbox input { width: auto; accent-color: var(--green); }
+.form .checkbox label { font-weight: 500; }
+.form .inline { flex-direction: row; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
+
+/* ── Alerts ──────────────────────────────────────────────────────────── */
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--r-sm);
+  padding: 12px 16px;
+  font-size: 14.5px;
+  font-weight: 500;
+  margin: 0 0 22px;
+}
+.alert.ok { background: var(--green-10); color: var(--dark-green); }
+.alert.bad { background: var(--danger-bg); color: var(--danger-ink); }
+
+/* ── Detail facts ────────────────────────────────────────────────────── */
+/* Label above value, in columns — not a two-column definition list, which stretched short values
+ * across a wide page and left a ladder of grey labels down the left edge. */
+.facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px 28px; }
+.facts > div { min-width: 0; }
+.facts dt {
+  color: var(--muted-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+.facts dt svg { color: var(--icon-faint); }
+.facts dd { margin: 0; font-size: 15px; line-height: 1.5; }
+.facts > div.wide { grid-column: 1 / -1; }
+
+.prose { white-space: pre-wrap; line-height: 1.7; font-size: 15.5px; }
+
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.gallery img { width: 100%; border-radius: var(--r); box-shadow: var(--lift); display: block; }
+
+/* ── Chat ────────────────────────────────────────────────────────────── */
+.chat-log { display: flex; flex-direction: column; gap: 14px; padding: 24px; }
+.bubble-row { display: flex; gap: 9px; align-items: flex-end; }
+.bubble-row.mine { flex-direction: row-reverse; }
+.bubble { max-width: 64%; padding: 11px 15px; border-radius: 18px; font-size: 15px; line-height: 1.5; }
+.bubble .who { font-size: 12.5px; color: var(--muted); margin-bottom: 3px; font-weight: 600; }
+.bubble .text { white-space: pre-wrap; word-wrap: break-word; }
+.bubble .at { font-size: 11.5px; color: var(--muted); margin-top: 5px; font-variant-numeric: tabular-nums; }
+.bubble-row.mine .bubble { background: var(--cream); border-bottom-right-radius: 6px; }
+.bubble-row.mine .at { text-align: right; }
+.bubble-row.theirs .bubble { background: var(--mint); border-bottom-left-radius: 6px; }
+.bubble.system {
+  align-self: center;
+  background: var(--wash);
+  color: var(--muted);
+  font-size: 13px;
+  max-width: 80%;
+  text-align: center;
+  border-radius: 999px;
+  padding: 7px 16px;
+}
+.bubble.attachment { font-style: italic; color: var(--ink-2); }
+.bubble img { max-width: 100%; border-radius: 12px; display: block; }
+
+.chat-compose { border-top: 1px solid var(--line-soft); padding: 16px 20px; display: flex; gap: 12px; align-items: flex-end; }
+.chat-compose textarea {
+  flex: 1 1 auto;
+  min-height: 52px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 13px 16px;
+  resize: vertical;
+}
+.chat-compose textarea:focus-visible {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--green-10);
+  background: var(--surface);
+}
+
+/* ── Notices ─────────────────────────────────────────────────────────── */
+.notice {
+  background: var(--cream);
+  border-radius: var(--r);
+  padding: 16px 18px;
+  margin: 28px 0 0;
+  font-size: 14.5px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  color: #4a4433;
+}
+.notice svg { color: #8a7433; margin-top: 3px; flex: 0 0 auto; }
+.notice strong { display: block; margin-bottom: 3px; color: var(--ink); }
+.notice code { background: rgba(0, 0, 0, 0.05); border-radius: 5px; padding: 1px 5px; font-size: 13px; }
+
+/* ── Auth pages ──────────────────────────────────────────────────────── */
+.auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.auth-card {
+  background: var(--surface);
+  border-radius: 22px;
+  box-shadow: 0 8px 30px rgba(38, 43, 46, 0.1);
+  padding: 40px 36px;
+  max-width: 440px;
+  width: 100%;
+  text-align: center;
+}
+.auth-card .logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 20px;
+  font-family: var(--font-display), serif;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+}
+.auth-card .mark { font-size: 12.5px; color: var(--muted-2); letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; }
+.auth-card h1 { font-size: 29px; margin: 8px 0 10px; }
+.auth-card > p { color: var(--muted); margin: 0 0 28px; font-size: 15px; }
+.auth-card .btn { display: flex; width: 100%; padding: 14px 18px; font-size: 16px; }
+.auth-steps { list-style: none; margin: 0 0 26px; padding: 0; display: flex; flex-direction: column; gap: 14px; text-align: left; }
+.auth-steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 14.5px; color: var(--ink-2); }
+.auth-steps .n {
+  flex: 0 0 25px;
+  height: 25px;
+  border-radius: 999px;
+  background: var(--green-10);
+  color: var(--dark-green);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  margin-top: 1px;
+}
+.auth-foot { margin: 22px 0 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.auth-error {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+  border-radius: var(--r-sm);
+  padding: 12px 15px;
+  margin: 0 0 20px;
+  font-size: 14px;
+}
+
+@media (max-width: 900px) {
+  .portal-shell { flex-direction: column; }
+  .portal-sidebar {
+    width: 100%;
+    flex: none;
+    height: auto;
+    position: static;
+    border-right: none;
+    border-bottom: 1px solid var(--line-soft);
+    padding: 16px 14px;
+    gap: 14px;
+  }
+  .portal-nav { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
+  .portal-nav a { white-space: nowrap; }
+  .portal-nav .soon { display: none; }
+  .portal-who { margin-top: 4px; border-top: none; padding-top: 0; }
+  .portal-who .me { display: none; }
+  .portal-signout { margin-top: 0; width: auto; padding: 8px 16px; }
+  .portal-main { padding: 24px 18px 56px; }
+  .portal-main h1 { font-size: 27px; }
+  .band { padding: 18px; gap: 16px; }
+  .bubble { max-width: 86%; }
+  .tile { flex-wrap: wrap; }
+  .tile .rail { align-self: center; }
+}
