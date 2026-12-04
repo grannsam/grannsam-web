@@ -82,6 +82,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
   ];
   if (user.isSuperAdmin) {
     items.push({ href: "/foreningar", label: "Föreningar", icon: "building", ready: true });
+    items.push({ href: "/crm", label: "CRM", icon: "mail", ready: true });
   }
 
   const avatars = await signStored("avatars", [user.avatarUrl]);
