@@ -80,8 +80,8 @@ export function replaceTemplate(
   template: string,
   values: Record<string, string | null | undefined>,
 ): string {
-  return template.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_, rawKey: string) => {
-    const key = rawKey.toLowerCase();
+  return template.replace(/\{\{\{\s*([a-z_]+)\s*\}\}\}|\{\{\s*([a-z_]+)\s*\}\}/gi, (_match, triple, dual) => {
+    const key = String(triple ?? dual).toLowerCase();
     return values[key] ?? "";
   });
 }

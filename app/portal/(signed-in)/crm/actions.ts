@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { Resend } from "resend";
 import { requirePortalUser } from "@/lib/portal/session";
+import { isPortalDevBypass } from "@/lib/portal/dev-bypass";
 import { portalSupabase } from "@/lib/portal/supabase";
 import { failWith, succeed } from "@/lib/portal/feedback";
 import { replaceTemplate } from "@/lib/portal/crm";
+import { renderCrmEmailBody } from "@/lib/portal/crm-email";
 
 const LIST = "/crm";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,6 +33,7 @@ interface ContactRow {
 
 interface TemplateRow {
   id: string;
+  slug: string;
   name: string;
   subject_template: string;
   body_template: string;
@@ -49,13 +52,18 @@ function ids(form: FormData, key: string): string[] {
 }
 
 function bodyPreview(body: string): string {
-  const oneLine = body.replace(/\s+/g, " ").trim();
+  const oneLine = body
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   return oneLine.length > 180 ? `${oneLine.slice(0, 179)}…` : oneLine;
 }
 
 export async function sendCrmEmails(form: FormData) {
   const user = await requirePortalUser();
   if (!user.isSuperAdmin) return failWith(LIST, "ej-behorig");
+  if (isPortalDevBypass()) return failWith(LIST, "crm-mail-ej-konfigurerad");
 
   const templateId = text(form, "template");
   const accountIds = ids(form, "account");
@@ -76,7 +84,7 @@ export async function sendCrmEmails(form: FormData) {
   const [templateResult, accountsResult, contactsResult] = await Promise.all([
     supabase
       .from("crm_email_templates")
-      .select("id, name, subject_template, body_template")
+      .select("id, slug, name, subject_template, body_template")
       .eq("id", templateId)
       .eq("is_active", true)
       .single(),
@@ -123,27 +131,32 @@ export async function sendCrmEmails(form: FormData) {
       continue;
     }
 
-    const subject = replaceTemplate(template.subject_template, {
+    const values = {
       brf_name: account.name,
       city: account.city,
       website: account.website,
       reply_to: replyTo,
       city_phrase: account.city ? ` i ${account.city}` : "",
+    };
+    const subject = replaceTemplate(template.subject_template, values);
+    const { html, text } = renderCrmEmailBody({
+      slug: template.slug,
+      bodyTemplate: template.body_template,
+      values,
     });
-    const body = replaceTemplate(template.body_template, {
-      brf_name: account.name,
-      city: account.city,
-      website: account.website,
-      reply_to: replyTo,
-      city_phrase: account.city ? ` i ${account.city}` : "",
-    });
+
+    const unsubscribeUrl =
+      `mailto:${replyTo}?subject=${encodeURIComponent("Avregistrera från Grannsam")}`;
 
     const { data, error } = await resend.emails.send({
       from,
       to: [contact.email],
       replyTo,
       subject,
-      text: body,
+      ...(html ? { html, text } : { text }),
+      headers: {
+        "List-Unsubscribe": `<${unsubscribeUrl}>`,
+      },
     });
 
     if (error || !data?.id) {
@@ -165,11 +178,13 @@ export async function sendCrmEmails(form: FormData) {
         channel: "email",
         message_id: data.id,
         subject,
-        body_preview: bodyPreview(body),
+        body_preview: bodyPreview(html ?? text),
         delivery_status: "sent",
         payload: {
           provider: "resend",
           template_name: template.name,
+          template_slug: template.slug,
+          format: html ? "html" : "text",
           recipient: contact.email,
         },
         created_by: user.id,
