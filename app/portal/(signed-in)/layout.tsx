@@ -4,8 +4,8 @@
  * call it again for the user object; that is a second validated read, not a second gate.
  *
  * The nav mirrors the app's admin burger menu (`src/navigation/config/routes.ts` in the app repo):
- * anslag, medlemmar, ärenden, chattar — plus Föreningar, which is staff-only and has no equivalent
- * in the app at all.
+ * anslag, medlemmar, ärenden, chattar — plus Föreningar and CRM, which are staff-only and have no
+ * equivalent in the app at all.
  *
  * The badges are counts of things waiting for someone, not totals: members awaiting a decision,
  * open ärenden nobody has taken, chats with an unread message. A total would be decoration; these
@@ -19,10 +19,10 @@ import { isUnread } from "./chattar/chat";
 import { Avatar, BrandLeaf, Icon } from "./Icon";
 import { PortalNav, type NavItem } from "./PortalNav";
 
-async function pendingCounts(userId: string, communityId: string | null) {
+async function pendingCounts(userId: string, communityId: string | null, isSuperAdmin: boolean) {
   const supabase = await portalSupabase();
 
-  const [members, reports, chats] = await Promise.all([
+  const [members, reports, chats, crm] = await Promise.all([
     communityId
       ? supabase
           .from("profiles")
@@ -43,6 +43,15 @@ async function pendingCounts(userId: string, communityId: string | null) {
       .from("chat_participants")
       .select("last_read_at, chats:chat_id (status, last_message_at, last_message_sender_id)")
       .eq("user_id", userId),
+    // CRM accounts whose reply is waiting on a human. A count of the whole prospect list would be
+    // decoration; these two statuses are the ones with someone on the other end of them. Not run
+    // at all for a BRF admin, whose RLS would return 0 anyway — no reason to ask.
+    isSuperAdmin
+      ? supabase
+          .from("crm_accounts")
+          .select("id", { count: "exact", head: true })
+          .in("status", ["replied", "interested"])
+      : Promise.resolve({ count: 0 }),
   ]);
 
   const unread = ((chats as { data?: unknown }).data ?? []) as {
@@ -66,12 +75,13 @@ async function pendingCounts(userId: string, communityId: string | null) {
           userId,
         ),
     ).length,
+    crm: crm.count ?? 0,
   };
 }
 
 export default async function SignedInLayout({ children }: { children: React.ReactNode }) {
   const user = await requirePortalUser();
-  const counts = await pendingCounts(user.id, user.communityId);
+  const counts = await pendingCounts(user.id, user.communityId, user.isSuperAdmin);
 
   const items: NavItem[] = [
     { href: "/", label: "Hem", icon: "home", ready: true },
@@ -82,6 +92,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
   ];
   if (user.isSuperAdmin) {
     items.push({ href: "/foreningar", label: "Föreningar", icon: "building", ready: true });
+    items.push({ href: "/crm", label: "CRM", icon: "send", ready: true, count: counts.crm });
   }
 
   const avatars = await signStored("avatars", [user.avatarUrl]);
