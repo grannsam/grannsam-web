@@ -161,6 +161,17 @@
 .portal-who .me > div { min-width: 0; }
 .portal-who .name { font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .portal-who .role { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The Supabase project this portal is pointed at, for superadmins. Monospace because it is an
+ * identifier to be compared character by character, not read. */
+.portal-who .backend {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--muted-2);
+  letter-spacing: -0.01em;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .portal-signout {
   margin-top: 14px;
   width: 100%;

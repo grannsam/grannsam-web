@@ -97,6 +97,11 @@ export default async function SignedInLayout({ children }: { children: React.Rea
 
   const avatars = await signStored("avatars", [user.avatarUrl]);
 
+  // "https://abcdef.supabase.co" → "abcdef". Null rather than a guess if it is not that shape.
+  const backend =
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.match(/^https?:\/\/([a-z0-9-]+)\.supabase\./i)?.[1] ??
+    null;
+
   return (
     <div className="portal-shell">
       <aside className="portal-sidebar">
@@ -123,6 +128,19 @@ export default async function SignedInLayout({ children }: { children: React.Rea
               <div className="role">
                 {user.isSuperAdmin ? "Superadmin" : (user.communityName ?? "Föreningsadmin")}
               </div>
+              {/* Which database am I administering?
+                *
+                * Two environment variables are the ENTIRE difference between a dev portal and a
+                * production one — same code, same Criipto application, same BankID. A production
+                * deploy carrying dev's URL would sign staff in happily and show them the wrong
+                * förening's members, with nothing on screen to say so. So the project ref is on
+                * screen, for the people who know what it should say.
+                *
+                * Not hardcoded, and no verdict rendered: the ref is derived from the URL that is
+                * actually in use, because this repo deliberately contains no project refs (see
+                * docs/admin-portal.md). Superadmins only — a board member neither knows nor cares,
+                * and it is already in the client bundle either way, being a NEXT_PUBLIC_ value. */}
+              {user.isSuperAdmin && backend && <div className="backend">{backend}</div>}
             </div>
           </div>
           <form action={PORTAL_PATHS.signOut} method="post">

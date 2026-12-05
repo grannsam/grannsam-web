@@ -175,17 +175,34 @@ signed out until they reloaded twice.
    this repo; any *further* callback URL (a fixed staging host, another dev port) needs the same
    request to them, because matching is exact.
 3. **Env** — `PORTAL_HOST`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-   `CRIIPTO_DOMAIN`, `CRIIPTO_CLIENT_ID`. **No `CRIIPTO_CLIENT_SECRET`** — the application is a
-   public client (measured; see above). See `.env.example`.
+   `CRIIPTO_DOMAIN`, `CRIIPTO_CLIENT_ID`, and optionally `CRM_REPLY_TO`. **No
+   `CRIIPTO_CLIENT_SECRET`** — the application is a public client (measured; see above). See
+   `.env.example`. The Supabase and Criipto values are the same ones the app ships with, in the app
+   repo's `eas.json` under `build.production.env` (prod) and `build.preview.env` (dev).
 4. Point previews at the **dev** Supabase project (`tgsqizqccxzqktuadecb`) and production at prod
    (`yikpinfalzamshlcyxcs`).
 
    **This is the only thing that distinguishes a dev portal from a production one.** Same code, same
    Criipto application, same BankID — two environment variables decide which database an admin is
    administering. A production deploy carrying dev's URL and anon key would sign people in happily
-   and show them the wrong förening's members, with nothing on screen to say so. There are no
-   hardcoded project refs anywhere in this repo, by design, so the environment is the whole of the
-   configuration and deserves to be checked by eye at least once per environment.
+   and show them the wrong förening's members. There are no hardcoded project refs anywhere in this
+   repo, by design, so the environment is the whole of the configuration.
+
+   Which is why **the sidebar shows the project ref it is actually pointed at**, under the signed-in
+   name, to superadmins only. It is derived from `NEXT_PUBLIC_SUPABASE_URL` rather than compared
+   against a hardcoded list — the portal renders the fact and leaves the verdict to the person who
+   knows what it should say. Prod is `yikpinfalzamshlcyxcs`; dev is `tgsqizqccxzqktuadecb`. A board
+   member does not see it, and it is in the client bundle regardless, being a `NEXT_PUBLIC_` value.
+
+5. **Before anyone can use the staff surfaces**, at least one profile on the *production* backend
+   needs `is_super_admin = true` — `/foreningar` and `/crm` answer 404 to everyone else, and nothing
+   in the portal can grant the first one. Check it on prod before announcing the URL.
+
+6. **`/crm` needs its own data.** The `crm_*` tables arrive with the migrations, but the 37 imported
+   föreningar are a seed file that `db push` does not apply (`supabase/seed/ursvik_crm_import.sql`,
+   run-once — its contact inserts have no `on conflict`). And the seeded email template on prod will
+   be the migration's original text, not whatever has since been edited on dev: migrations carry
+   schema, not rows. `/crm/mallar` is how to fix that in place.
 
 ## Built, and not yet built
 
