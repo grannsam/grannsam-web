@@ -323,3 +323,36 @@ export function AvatarStack({
     </span>
   );
 }
+
+/**
+ * The brand mark.
+ *
+ * The leaf is the mark the app and grannsam.nu already use — `assets/brand/grannsam-leaf.svg` in
+ * the app repo, and the thing on the home screen. A lettermark "G" was standing in for it here,
+ * which made the portal the one Grannsam surface with its own logo.
+ *
+ * Deliberately not part of `Icon`: that set is a 24px stroke grid drawn from primitives, and this
+ * is a filled 612×596 silhouette. It is also the one place where copied path data is right rather
+ * than redrawn — a logo traced by hand is a wrong logo. The path is verbatim from the brand file,
+ * and its fill there, #2c8526, is COLORS.green, so it is drawn in `currentColor` and takes --green
+ * from the CSS instead of repeating the hex.
+ */
+const LEAF_PATH =
+  "M33,544S-1,505.5,0,414c1-88.09,37-150,87-205,37.29-41,106.2-85.47,189-116,80-29.5,174.73-19.33,231-35C577,38.5,612,0,612,0s3.73,127.65-12,200c-15,69-20.9,182.42-129,265-72,55-145,65-213,68-33.51,1.48-71.16-4.18-128,15-40,13.5-86,48-86,48s13.62-56.39,45-108c52-85.5,82.14-114.48,147-148.5,61-32,94.61-44.3,140-59,71-23,103-89.5,103-89.5s-47.33,36.66-114,57.5c-43.69,13.66-87,17-172,66C100.73,367.7,86.26,412.12,64,455,43,495.5,33,544,33,544Z";
+
+export function BrandLeaf({ size = 30 }: { size?: number }) {
+  return (
+    <svg
+      className="leaf"
+      width={size}
+      height={Math.round((size * 596) / 612.41)}
+      viewBox="0 0 612.41 596"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+      style={{ flex: "0 0 auto" }}
+    >
+      <path d={LEAF_PATH} />
+    </svg>
+  );
+}

@@ -16,7 +16,7 @@ import { PORTAL_PATHS } from "@/lib/portal/config";
 import { portalSupabase } from "@/lib/portal/supabase";
 import { signStored } from "@/lib/portal/storage";
 import { isUnread } from "./chattar/chat";
-import { Avatar, Icon } from "./Icon";
+import { Avatar, BrandLeaf, Icon } from "./Icon";
 import { PortalNav, type NavItem } from "./PortalNav";
 
 async function pendingCounts(userId: string, communityId: string | null) {
@@ -90,9 +90,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
     <div className="portal-shell">
       <aside className="portal-sidebar">
         <div className="portal-brand">
-          <span className="dot" aria-hidden="true">
-            G
-          </span>
+          <BrandLeaf size={30} />
           <span className="words">
             <strong>Grannsam</strong>
             <span>Adminportal</span>
