@@ -2,12 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePortalUser } from "@/lib/portal/session";
 import { portalSupabase } from "@/lib/portal/supabase";
-import { crmStatusLabel, crmStatusTone, crmVerificationLabel, type CrmStatus } from "@/lib/portal/crm";
-import { formatDateTime } from "@/lib/portal/format";
+import type { CrmStatus } from "@/lib/portal/crm";
 import { Alert } from "../Alert";
 import { Icon } from "../Icon";
 import { Empty, Section } from "../Section";
 import { sendCrmEmails } from "./actions";
+import { CrmAccountList, type CrmListAccount, type CrmListContact } from "./CrmAccountList";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "CRM" };
@@ -56,6 +56,31 @@ const FILTERS: Array<{ value: "all" | CrmStatus; label: string }> = [
   { value: "opted_out", label: "Avregistrerade" },
 ];
 
+function crmListHref(opts: { view?: "excluded"; status?: string }) {
+  const params = new URLSearchParams();
+  if (opts.view === "excluded") params.set("view", "excluded");
+  if (opts.status && opts.status !== "all") params.set("status", opts.status);
+  const query = params.toString();
+  return query ? `/crm?${query}` : "/crm";
+}
+
+function toListAccount(account: AccountRow): CrmListAccount {
+  return {
+    id: account.id,
+    name: account.name,
+    city: account.city,
+    postcode: account.postcode,
+    website: account.website,
+    source: account.source,
+    status: account.status,
+    verification_status: account.verification_status,
+    do_not_market: account.do_not_market,
+    do_not_market_reason: account.do_not_market_reason,
+    last_outreach_at: account.last_outreach_at,
+    outreach_count: account.outreach_count,
+  };
+}
+
 export default async function CrmPage({
   searchParams,
 }: {
@@ -66,8 +91,9 @@ export default async function CrmPage({
   if (!user.isSuperAdmin) notFound();
 
   const statusFilter = typeof params.status === "string" ? params.status : "all";
-  const supabase = await portalSupabase();
+  const excludedView = params.view === "excluded";
 
+  const supabase = await portalSupabase();
   const [accountsResult, contactsResult, templatesResult] = await Promise.all([
     supabase
       .from("crm_accounts")
@@ -91,163 +117,151 @@ export default async function CrmPage({
   if (contactsResult.error) console.error("[portal] could not read crm contacts:", contactsResult.error);
   if (templatesResult.error) console.error("[portal] could not read crm templates:", templatesResult.error);
 
-  const accounts = ((accountsResult.data ?? []) as AccountRow[]).filter(
-    (account) => statusFilter === "all" || account.status === statusFilter,
-  );
   const allAccounts = (accountsResult.data ?? []) as AccountRow[];
   const contacts = (contactsResult.data ?? []) as ContactRow[];
   const templates = (templatesResult.data ?? []) as TemplateRow[];
 
-  const primaryContact = new Map<string, ContactRow>();
+  const marketableAccounts = allAccounts.filter((account) => !account.do_not_market);
+  const excludedAccounts = allAccounts.filter((account) => account.do_not_market);
+  const pool = excludedView ? excludedAccounts : marketableAccounts;
+  const accounts = pool.filter(
+    (account) => statusFilter === "all" || account.status === statusFilter,
+  );
+
+  const contactsByAccount: Record<string, CrmListContact | undefined> = {};
   for (const contact of contacts) {
-    if (contact.is_primary && contact.email_status === "active" && !primaryContact.has(contact.account_id)) {
-      primaryContact.set(contact.account_id, contact);
+    if (contact.is_primary && contact.email_status === "active" && !contactsByAccount[contact.account_id]) {
+      contactsByAccount[contact.account_id] = { email: contact.email, name: contact.name };
     }
   }
 
+  const listAccounts = accounts.map(toListAccount);
+
   const counts = {
     total: allAccounts.length,
-    marketable: allAccounts.filter((account) => !account.do_not_market).length,
-    excluded: allAccounts.filter((account) => account.do_not_market).length,
-    replied: allAccounts.filter((account) => account.has_replied).length,
+    marketable: marketableAccounts.length,
+    excluded: excludedAccounts.length,
+    replied: marketableAccounts.filter((account) => account.has_replied).length,
   };
 
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>CRM</h1>
+          {excludedView ? (
+            <Link className="back-link" href={crmListHref({ status: statusFilter })}>
+              <Icon name="chevron" />
+              Tillbaka till CRM
+            </Link>
+          ) : null}
+          <h1>{excludedView ? "Ej för marknadsutskick" : "CRM"}</h1>
           <p className="lede">
-            Superadminvy för BRF-lista, första utskick och uppföljning av outreach.
+            {excludedView
+              ? "BRFer som är spärrade för marknadsutskick. De syns inte i utskickslistan."
+              : "Superadminvy för BRF-lista, första utskick och uppföljning av outreach."}
           </p>
         </div>
       </div>
 
       <Alert searchParams={params} />
 
-      <div className="cards">
-        <Stat title="BRFer" value={counts.total} note="Totalt i CRM-listan" />
-        <Stat title="Kan kontaktas" value={counts.marketable} note="Ej spärrade för marknadsutskick" live={counts.marketable > 0} />
-        <Stat title="Ej för utskick" value={counts.excluded} note="Spärrade för marknadsutskick" />
-        <Stat title="Svarat" value={counts.replied} note="Har besvarat outreach" />
-      </div>
-
-      <Section icon="mail" title="Skicka första utskick" hint="Markera BRFer i listan, välj mall och skicka. BRFer markerade som ej för marknadsutskick hoppas över. Varje utskick loggas i tidslinjen.">
-        {templates.length === 0 ? (
-          <Empty icon="mail">Det finns inga aktiva e-postmallar ännu.</Empty>
-        ) : (
-          <form action={sendCrmEmails} className="form">
-            <div className="field" style={{ maxWidth: 360 }}>
-              <label htmlFor="template">Mall</label>
-              <select id="template" name="template" defaultValue={templates[0]?.id ?? ""}>
-                {templates.map((template) => (
-                  <option key={template.id} value={template.id}>
-                    {template.name}
-                  </option>
-                ))}
-              </select>
+      {!excludedView ? (
+        <div className="cards">
+          <Stat title="BRFer" value={counts.total} note="Totalt i CRM-listan" />
+          <Stat title="Kan kontaktas" value={counts.marketable} note="Ej spärrade för marknadsutskick" live={counts.marketable > 0} />
+          <Link className="card" href={crmListHref({ view: "excluded" })}>
+            <div className="mark">
+              <Icon name="ban" size={18} />
             </div>
+            <div className="value">{counts.excluded}</div>
+            <h2>Ej för utskick</h2>
+            <p>Spärrade för marknadsutskick — öppna listan</p>
+          </Link>
+          <Stat title="Svarat" value={counts.replied} note="Har besvarat outreach" />
+        </div>
+      ) : (
+        <div className="cards">
+          <Stat title="Spärrade" value={counts.excluded} note="Ej för marknadsutskick" />
+          <Stat title="I CRM totalt" value={counts.total} note="Inklusive kontaktbara" />
+        </div>
+      )}
 
-            <div className="btn-row">
-              <button type="submit" className="btn" disabled={accounts.length === 0}>
-                <Icon name="send" size={17} />
-                Skicka till markerade BRFer
-              </button>
-            </div>
-
-            <Section icon="building" title="BRF-lista" count={accounts.length}>
-              <div className="btn-row" style={{ marginBottom: 6 }}>
-                {FILTERS.map((filter) => (
-                  <Link
-                    key={filter.value}
-                    className={`btn small ${statusFilter === filter.value ? "" : "secondary"}`}
-                    href={filter.value === "all" ? "/crm" : `/crm?status=${encodeURIComponent(filter.value)}`}
-                  >
-                    {filter.label}
-                  </Link>
-                ))}
+      {!excludedView ? (
+        <Section
+          icon="mail"
+          title="Skicka första utskick"
+          hint="Markera BRFer i listan, välj mall och skicka. Spärrade BRFer ligger under Ej för marknadsutskick. Varje utskick loggas i tidslinjen."
+        >
+          {templates.length === 0 ? (
+            <Empty icon="mail">Det finns inga aktiva e-postmallar ännu.</Empty>
+          ) : (
+            <form action={sendCrmEmails} className="form">
+              <div className="field">
+                <label id="template-label">Mall</label>
+                <div className="choice-row" role="radiogroup" aria-labelledby="template-label">
+                  {templates.map((template, index) => (
+                    <label key={template.id} className="choice">
+                      <input
+                        type="radio"
+                        name="template"
+                        value={template.id}
+                        defaultChecked={index === 0}
+                      />
+                      <span>{template.name}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
 
-              {accounts.length === 0 ? (
-                <Empty icon="building">Inga BRFer matchar det filtret ännu.</Empty>
-              ) : (
-                <ul className="stack">
-                  {accounts.map((account) => {
-                    const contact = primaryContact.get(account.id) ?? null;
-                    const canSelect = !account.do_not_market && Boolean(contact);
-                    return (
-                      <li
-                        key={account.id}
-                        className={`tile${account.do_not_market ? " accent-red" : account.status === "not_contacted" ? " accent-amber" : ""}`}
-                      >
-                        <div className={`lead${account.do_not_market ? " red" : ""}`} aria-hidden="true">
-                          <Icon name="building" size={20} />
-                        </div>
-
-                        <div className="grow">
-                          <div className="title">
-                            <label style={{ display: "inline-flex", alignItems: "center", gap: 10, cursor: canSelect ? "pointer" : "default" }}>
-                              <input
-                                type="checkbox"
-                                name="account"
-                                value={account.id}
-                                defaultChecked={canSelect && account.status === "not_contacted"}
-                                disabled={!canSelect}
-                              />
-                              <span>{account.name}</span>
-                            </label>
-                            <span className={`badge ${crmStatusTone(account.status)}`}>
-                              {crmStatusLabel(account.status)}
-                            </span>
-                            <span className="badge grey">{crmVerificationLabel(account.verification_status)}</span>
-                            {account.do_not_market && <span className="badge red">Ej för marknadsutskick</span>}
-                          </div>
-                          <div className="meta">
-                            <Icon name="mail" size={14} />
-                            {contact?.email ?? "Ingen aktiv primär e-post"}
-                            {account.city && (
-                              <>
-                                <span className="dot" aria-hidden="true">·</span>
-                                <Icon name="map-pin" size={14} />
-                                {account.city}
-                              </>
-                            )}
-                            {account.website && (
-                              <>
-                                <span className="dot" aria-hidden="true">·</span>
-                                webb
-                              </>
-                            )}
-                            <span className="dot" aria-hidden="true">·</span>
-                            {account.outreach_count} utskick
-                            {account.last_outreach_at && (
-                              <>
-                                <span className="dot" aria-hidden="true">·</span>
-                                senast {formatDateTime(account.last_outreach_at)}
-                              </>
-                            )}
-                          </div>
-                          {account.do_not_market && account.do_not_market_reason && (
-                            <div className="sub clamp">{account.do_not_market_reason}</div>
-                          )}
-                        </div>
-
-                        <div className="actions">
-                          <Link className="btn secondary small" href={`/crm/${account.id}`}>
-                            <Icon name="chevron" />
-                            Detaljer
-                          </Link>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </Section>
-          </form>
-        )}
-      </Section>
+              <Section icon="building" title="BRF-lista" count={accounts.length}>
+                <StatusFilters statusFilter={statusFilter} excludedView={false} />
+                <CrmAccountList
+                  accounts={listAccounts}
+                  contactsByAccount={contactsByAccount}
+                  selectable
+                  showSend
+                />
+              </Section>
+            </form>
+          )}
+        </Section>
+      ) : (
+        <Section icon="ban" title="Spärrade BRFer" count={accounts.length} hint="Dessa hoppas över vid utskick.">
+          <StatusFilters statusFilter={statusFilter} excludedView />
+          <CrmAccountList
+            accounts={listAccounts}
+            contactsByAccount={contactsByAccount}
+            selectable={false}
+            showSend={false}
+          />
+        </Section>
+      )}
     </>
+  );
+}
+
+function StatusFilters({
+  statusFilter,
+  excludedView,
+}: {
+  statusFilter: string;
+  excludedView: boolean;
+}) {
+  return (
+    <div className="btn-row" style={{ marginBottom: 14 }}>
+      {FILTERS.map((filter) => (
+        <Link
+          key={filter.value}
+          className={`btn small ${statusFilter === filter.value ? "" : "secondary"}`}
+          href={crmListHref({
+            view: excludedView ? "excluded" : undefined,
+            status: filter.value,
+          })}
+        >
+          {filter.label}
+        </Link>
+      ))}
+    </div>
   );
 }
 

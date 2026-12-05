@@ -358,6 +358,8 @@ a.card:hover .go { color: var(--green); transform: translateX(3px); }
   color: inherit;
   min-height: 72px;
 }
+/* `.tile { display: flex }` otherwise beats the UA [hidden] rule. */
+.tile[hidden] { display: none !important; }
 a.tile { transition: box-shadow 140ms ease, transform 140ms ease; }
 a.tile:hover { box-shadow: var(--lift-hover); transform: translateY(-1px); }
 a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
@@ -586,6 +588,14 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
   max-width: 100%;
   transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
 }
+.form select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+  padding-right: 40px;
+}
 .form textarea { min-height: 120px; resize: vertical; line-height: 1.6; }
 .form input::placeholder,
 .form textarea::placeholder { color: var(--muted-2); }
@@ -597,10 +607,162 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
   box-shadow: 0 0 0 3px var(--green-10);
   background: var(--surface);
 }
+.form select:focus-visible {
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+}
 .form .checkbox { flex-direction: row; align-items: center; gap: 10px; }
 .form .checkbox input { width: auto; accent-color: var(--green); }
 .form .checkbox label { font-weight: 500; }
 .form .inline { flex-direction: row; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
+
+/* Radio pills — same silhouette as .btn.small, for choices inside a form. */
+.choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 9px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.choice input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+.choice:hover { background: var(--wash); border-color: var(--muted); }
+.choice:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--green-10); border-color: var(--green); }
+.choice:has(input:checked) {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+  font-weight: 600;
+}
+.choice:has(input:checked):hover { background: var(--green-dark); border-color: var(--green-dark); }
+
+.crm-list { display: flex; flex-direction: column; gap: 16px; }
+.crm-search { max-width: 420px; }
+.crm-search input[type="search"] {
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 11px 14px;
+  width: 100%;
+  transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+.crm-search input[type="search"]:focus-visible {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--green-10);
+  background: var(--surface);
+}
+.crm-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  justify-content: flex-start;
+}
+.crm-pager-status {
+  font-size: 13.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.crm-send { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* CRM rows: body toggles selection; only the trailing button opens details.
+ * Title + meta stay one line each (ellipsis) so every row is the same height. */
+.crm-tile {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.crm-tile-select {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.crm-tile-select.is-disabled { cursor: default; }
+.crm-check {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+.crm-tile-select.is-disabled .crm-check { opacity: 0.45; }
+.crm-check input { width: 18px; height: 18px; accent-color: var(--green); margin: 0; pointer-events: none; }
+.crm-tile-body { min-width: 0; color: inherit; }
+.crm-tile-select:not(.is-disabled):hover .crm-name { color: var(--dark-green); }
+.crm-tile .title {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.crm-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crm-badges {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.crm-tile .meta {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+.crm-meta-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crm-tile .crm-tile-actions {
+  flex: 0 0 auto;
+  align-self: center;
+}
+.crm-tile .sub.clamp { margin-top: 4px; }
 
 /* ── Alerts ──────────────────────────────────────────────────────────── */
 .alert {
@@ -768,7 +930,9 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
     padding: 16px 14px;
     gap: 14px;
   }
-  .portal-nav { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
+  /* Wrap instead of silent horizontal scroll — with Föreningar + CRM the row
+     outgrew a typical narrow pane and the last items looked "missing". */
+  .portal-nav { flex-direction: row; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; }
   .portal-nav a { white-space: nowrap; }
   .portal-nav .soon { display: none; }
   .portal-who { margin-top: 4px; border-top: none; padding-top: 0; }
@@ -780,4 +944,26 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
   .bubble { max-width: 86%; }
   .tile { flex-wrap: wrap; }
   .tile .rail { align-self: center; }
+
+  /* CRM tiles: beat `.tile { flex-wrap: wrap }`; icon-only detail control. */
+  .crm-tile {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 14px 12px 14px 16px;
+  }
+  .crm-detail-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 999px;
+  }
+  .crm-detail-label { display: none; }
+  .crm-check { width: 40px; height: 40px; }
+  .crm-tile .title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .crm-name { max-width: 100%; }
+  .crm-badges { max-width: 100%; overflow: hidden; }
 }
