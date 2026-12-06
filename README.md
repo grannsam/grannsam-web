@@ -20,6 +20,8 @@ SEO, metadata, and what to update when copy or pages change: [docs/SEO.md](docs/
 
 The public pages are the HTML files in `site/`, served by the route handlers in `app/`. Styles and images are in `public/assets/`.
 
+The admin portal for BRF admins and staff is a React section under `app/portal/**`, served at its own host: [docs/admin-portal.md](docs/admin-portal.md).
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
