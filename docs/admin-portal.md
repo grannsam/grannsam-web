@@ -229,7 +229,7 @@ because steps 5 and 6 are the two that `db push` will never do for you.
    föreningar are a seed file that `db push` does not apply (`supabase/seed/ursvik_crm_import.sql`,
    run-once — its contact inserts have no `on conflict`). And the seeded email template on prod will
    be the migration's original text, not whatever has since been edited on dev: migrations carry
-   schema, not rows. `/crm/mallar` is how to fix that in place.
+   schema, not rows. The first-outreach subject and HTML live in `lib/portal/crm-email/`.
 
 ## Built, and not yet built
 
@@ -265,13 +265,13 @@ timeline). All four are superadmin-only through `auth_user_is_super_admin()`, an
 `notFound()` to a BRF admin — the same rule as Föreningar, because a 404 says "no such page for you"
 without confirming what is behind it.
 
-**The portal does not send the mail.** There is no CRM sending path in the product; the only mail
-Grannsam sends is transactional, through the `send-support-email` and `send-auth-email` edge
-functions. So `/crm/<id>` renders the mail from a template, hands it to the admin's own mail client
-with `mailto:`, and then records what they say they sent. For cold outreach that is a feature, not a
-shortcut: a human reads the thing once more before a real board receives it, and
-`crm_outreach_events.message_id` stays empty and ready for the day a real sender exists. Two
-buttons, never one — a single button that claimed to send *and* log would log mails that never left.
+**The first mail is sent from the portal.** Subject, plain text and HTML live in
+`lib/portal/crm-email/` and change by commit. `/crm` can send that mail to the marked föreningar in
+"Att kontakta", and `/crm/<id>` can send it to one. Resend has to return an id before a row is
+written to `crm_outreach_events`, and that row stores the Resend id in `message_id`. "Redan skickat
+från annat håll" records a mail that left through someone's own client and does not send anything.
+A one-off text mail can be typed on the detail page and is sent the same way. There is no screen
+for editing templates.
 
 **Three independent reasons not to write to a förening**, all checked in one place
 (`outreachBlock` in `lib/portal/crm.ts`) because the one that gets forgotten is the one that mails a
@@ -301,17 +301,8 @@ believing it moved.
 **The views are the UI.** Five pills across the top — Att kontakta, Svar, Kontaktade, Ej utskick,
 Alla — each carrying its own count, which is why there is no separate row of stat cards. A flat list
 sorted by name makes "who do I write to next" a reading exercise; the pills answer it in one click.
-Template and address are chosen with `?mall=` and `?kontakt=` on the same page and a GET button, so
-the draft re-renders on the server, every draft is a URL you can reopen, and the portal keeps its
-"no client bundle" property. The defaults — first active template, primary active address — mean the
-common case needs no clicks at all.
-
-**Templates are editable here** because the seeded one had already been rewritten directly in the
-database by the time the portal came to read it. Its preview renders against a made-up förening on
-purpose: what you are checking is whether the placeholders land in the right places, and a real name
-makes that harder to see. An unrecognised placeholder is left standing as `{{whatever}}`, visible in
-the preview, and blocks "Markera som skickat" — a hole you can see gets fixed, a hole that renders
-as nothing ships a sentence with a gap in it to a real board.
+"Att kontakta" is the send list: each reachable förening starts checked, and the button sends the
+designed mail.
 
 ### Where the 36 föreningar came from
 

@@ -40,6 +40,8 @@ export const MESSAGES: Record<string, string> = {
   "meddelande-skickat": "Meddelandet skickades.",
   "forening-skapad": "Föreningen skapades.",
   "forening-uppdaterad": "Föreningen uppdaterades.",
+  "crm-utskick-skickat": "Utskicket skickades och CRM uppdaterades.",
+  "crm-utskick-delvis": "En del utskick gick iväg och CRM uppdaterades, men några mottagare hoppades över eller misslyckades.",
 
   // CRM (superadmin only)
   "crm-konto-skapat": "Föreningen lades till i CRM.",
@@ -66,6 +68,8 @@ export const MESSAGES: Record<string, string> = {
   "egen-profil": "Du kan inte ändra behörighet eller avstängning på din egen profil.",
   "tomt-meddelande": "Skriv något innan du skickar.",
   "redan-taget": "Någon annan hann före — ladda om sidan.",
+  "crm-mail-ej-konfigurerad": "CRM-utskick kan inte skicka än. Lägg in e-postinställningarna för CRM först.",
+  "crm-utskick-misslyckades": "Inga utskick kunde skickas. Kontrollera mall, mottagare och e-postkonfiguration.",
   "ogiltig-epost": "Det där ser inte ut som en e-postadress.",
   "orgnr-finns": "Det organisationsnumret finns redan i CRM.",
   "epost-finns": "Adressen finns redan på den föreningen.",

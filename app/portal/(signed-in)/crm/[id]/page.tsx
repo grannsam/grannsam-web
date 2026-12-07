@@ -12,12 +12,10 @@ import {
   REPLY_OUTCOMES,
   REPLY_OUTCOME,
   VERIFICATION,
-  mailtoFor,
   outreachBlock,
-  renderTemplate,
   statusOf,
-  unresolvedPlaceholders,
 } from "@/lib/portal/crm";
+import { FIRST_OUTREACH_SUBJECT, FIRST_OUTREACH_TEXT } from "@/lib/portal/crm-email";
 import { Alert } from "../../Alert";
 import { Icon } from "../../Icon";
 import { Empty, Section } from "../../Section";
@@ -28,6 +26,8 @@ import {
   makeContactPrimary,
   recordOutreach,
   saveNotes,
+  sendCustomEmail,
+  sendFirstOutreach,
   setAccountStatus,
   setContactStatus,
   setDoNotMarket,
@@ -40,17 +40,9 @@ export const metadata = { title: "CRM" };
 /**
  * One förening in the pipeline.
  *
- * THE PORTAL DOES NOT SEND THE MAIL. There is no CRM sending path in the product — the only mail
- * Grannsam sends is transactional, through the `send-support-email` and `send-auth-email` edge
- * functions — so the compose section renders the mail, hands it to whatever the admin's mail client
- * is, and then records what they say they sent. That is deliberate for cold outreach: a human reads
- * the thing once more before a real BRF board receives it, and `crm_outreach_events.message_id`
- * stays empty and ready for the day a real sender exists.
- *
- * WHICH TEMPLATE AND WHICH ADDRESS are chosen through `?mall=` and `?kontakt=` on this same page,
- * not with JavaScript. A select plus a GET button re-renders the draft on the server, which keeps
- * the whole portal free of a client bundle and makes every draft a URL you can reopen. The defaults
- * — first active template, primary active address — mean the common case needs no clicks at all.
+ * The usual mail is the designed HTML in the repo, sent through Resend. A timeline row is written
+ * only after Resend accepts it. A separate form records a mail that already left through someone's
+ * own client, and another sends a one-off text mail. Replies are logged by hand.
  */
 
 interface Account {
@@ -87,15 +79,6 @@ interface Contact {
   email_status: string;
   last_contacted_at: string | null;
   last_replied_at: string | null;
-}
-
-interface Template {
-  id: string;
-  name: string;
-  slug: string;
-  subject_template: string;
-  body_template: string;
-  is_active: boolean;
 }
 
 interface Event {
@@ -139,18 +122,13 @@ export default async function CrmAccountPage({
   if (!data) notFound();
   const account = data as unknown as Account;
 
-  const [{ data: contactRows }, { data: templateRows }, { data: eventRows }] = await Promise.all([
+  const [{ data: contactRows }, { data: eventRows }] = await Promise.all([
     supabase
       .from("crm_contacts")
       .select("id, name, email, role, is_primary, email_status, last_contacted_at, last_replied_at")
       .eq("account_id", id)
       .order("is_primary", { ascending: false })
       .order("email"),
-    supabase
-      .from("crm_email_templates")
-      .select("id, name, slug, subject_template, body_template, is_active")
-      .eq("is_active", true)
-      .order("name"),
     supabase
       .from("crm_outreach_events")
       .select(
@@ -163,7 +141,6 @@ export default async function CrmAccountPage({
   ]);
 
   const contacts = (contactRows ?? []) as Contact[];
-  const templates = (templateRows ?? []) as Template[];
   const events = (eventRows ?? []) as unknown as Event[];
 
   const active = contacts.filter((c) => c.email_status === "active");
@@ -174,12 +151,6 @@ export default async function CrmAccountPage({
   // What the draft is for: the chosen address and template, or the sensible defaults.
   const wantedContact = typeof query.kontakt === "string" ? query.kontakt : null;
   const contact = active.find((c) => c.id === wantedContact) ?? active.find((c) => c.is_primary) ?? active[0] ?? null;
-  const wantedTemplate = typeof query.mall === "string" ? query.mall : null;
-  const template = templates.find((t) => t.id === wantedTemplate) ?? templates[0] ?? null;
-
-  const subject = template ? renderTemplate(template.subject_template, account) : "";
-  const body = template ? renderTemplate(template.body_template, account) : "";
-  const holes = [...unresolvedPlaceholders(subject), ...unresolvedPlaceholders(body)];
 
   const idField = <input type="hidden" name="id" value={account.id} />;
   const accountField = <input type="hidden" name="account_id" value={account.id} />;
@@ -329,103 +300,78 @@ export default async function CrmAccountPage({
         </dl>
       </div>
 
-      {/* ── The draft ───────────────────────────────────────────────────── */}
-      <Section icon="send" title="Nästa utskick">
+      <Section icon="send" title="Första utskicket">
         {block ? (
           <Empty icon="ban">{block}</Empty>
-        ) : !template ? (
-          <Empty icon="mail">
-            Ingen aktiv mall. <Link href="/crm/mallar">Skapa eller aktivera en mall</Link> först.
-          </Empty>
         ) : (
           <div className="panel pad">
-            <div className="compose">
-              {(templates.length > 1 || active.length > 1) && (
-                <form className="form" action={`/crm/${account.id}`} method="get">
-                  <div className="inline">
-                    {templates.length > 1 && (
-                      <div className="field" style={{ flex: "1 1 220px" }}>
-                        <label htmlFor="mall">Mall</label>
-                        <select id="mall" name="mall" defaultValue={template.id}>
-                          {templates.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                    {active.length > 1 && (
-                      <div className="field" style={{ flex: "1 1 260px" }}>
-                        <label htmlFor="kontakt">Till</label>
-                        <select id="kontakt" name="kontakt" defaultValue={contact?.id}>
-                          {active.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.email}
-                              {c.is_primary ? " (primär)" : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                    <button type="submit" className="btn secondary">
-                      <Icon name="refresh" size={16} />
-                      Visa
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              <p className="to">
-                Till <strong>{contact?.email}</strong>
-                {contact?.name ? ` (${contact.name})` : ""} · svar till{" "}
-                <strong>{CRM_REPLY_TO}</strong>
-              </p>
-              <div className="subject">{subject}</div>
-              <pre className="draft">{body}</pre>
-
-              {holes.length > 0 && (
-                <div className="stop">
-                  <Icon name="cross" size={19} />
-                  <div>
-                    <strong>Mallen har platshållare som inte kunde fyllas</strong>
-                    {holes.join(", ")} — rätta mallen innan du skickar.
-                  </div>
-                </div>
-              )}
-
-              <div className="btn-row">
-                <a
-                  className="btn"
-                  href={mailtoFor(contact?.email ?? "", subject, body)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <Icon name="mail" size={17} />
-                  Öppna i e-postprogrammet
-                </a>
-                {/* Two steps on purpose: the portal cannot know whether the mail actually left, so
-                    the admin says so. One button that claimed to do both would log sends that
-                    never happened. */}
-                <form action={recordOutreach}>
-                  {accountField}
-                  <input type="hidden" name="contact_id" value={contact?.id ?? ""} />
-                  <input type="hidden" name="template_id" value={template.id} />
-                  <input type="hidden" name="subject" value={subject} />
-                  <input type="hidden" name="body" value={body} />
-                  <button type="submit" className="btn secondary" disabled={holes.length > 0}>
-                    <Icon name="check" size={17} />
-                    Markera som skickat
-                  </button>
-                </form>
-              </div>
-              <p className="help" style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
-                Portalen skickar inte mejlet — den skriver det och antecknar att du gjorde det.
-              </p>
+            <p className="to">
+              Till <strong>{contact?.email}</strong>
+              {contact?.name ? ` (${contact.name})` : ""} · ämne{" "}
+              <strong>{FIRST_OUTREACH_SUBJECT}</strong> · svar till <strong>{CRM_REPLY_TO}</strong>
+            </p>
+            <p className="hint">
+              Det utformade mejlet i repot. En rad i tidslinjen skrivs när Resend har tagit emot det.
+            </p>
+            <div className="btn-row">
+              <form action={sendFirstOutreach}>
+                <input type="hidden" name="return" value="detail" />
+                <input type="hidden" name="account" value={account.id} />
+                <button type="submit" className="btn">
+                  <Icon name="send" size={17} />
+                  Skicka
+                </button>
+              </form>
+              <form action={recordOutreach}>
+                {accountField}
+                <input type="hidden" name="contact_id" value={contact?.id ?? ""} />
+                <input type="hidden" name="subject" value={FIRST_OUTREACH_SUBJECT} />
+                <input type="hidden" name="body" value={FIRST_OUTREACH_TEXT} />
+                <button type="submit" className="btn secondary">
+                  <Icon name="check" size={17} />
+                  Redan skickat från annat håll
+                </button>
+              </form>
             </div>
           </div>
         )}
       </Section>
+
+      {!block && contact && (
+        <Section icon="mail" title="Eget mejl">
+          <form action={sendCustomEmail} className="form">
+            {accountField}
+            {active.length > 1 && (
+              <div className="field" style={{ maxWidth: 420 }}>
+                <label htmlFor="custom-contact">Till</label>
+                <select id="custom-contact" name="contact_id" defaultValue={contact.id}>
+                  {active.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.email}
+                      {c.is_primary ? " (primär)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {active.length === 1 && <input type="hidden" name="contact_id" value={contact.id} />}
+            <div className="field">
+              <label htmlFor="custom-subject">Ämne</label>
+              <input id="custom-subject" name="subject" type="text" required maxLength={200} />
+            </div>
+            <div className="field">
+              <label htmlFor="custom-body">Meddelande</label>
+              <textarea id="custom-body" name="body" required placeholder="Skriv mejlet här." />
+            </div>
+            <div className="btn-row">
+              <button type="submit" className="btn">
+                <Icon name="send" size={17} />
+                Skicka
+              </button>
+            </div>
+          </form>
+        </Section>
+      )}
 
       {/* ── Contacts ────────────────────────────────────────────────────── */}
       <Section icon="mail" title="Kontakter" count={contacts.length}>

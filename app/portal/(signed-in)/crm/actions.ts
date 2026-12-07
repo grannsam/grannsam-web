@@ -20,16 +20,20 @@
  *    alternative, which is an error with the old primary still set and the user believing it moved.
  */
 import { revalidatePath } from "next/cache";
+import { Resend } from "resend";
 import { requirePortalUser } from "@/lib/portal/session";
 import { portalSupabase } from "@/lib/portal/supabase";
 import { failWith, succeed } from "@/lib/portal/feedback";
 import {
   ACCOUNT_STATUSES,
   CONTACT_STATUS,
+  CRM_REPLY_TO,
   REPLY_OUTCOME,
+  outreachBlock,
   type AccountStatus,
   type ReplyOutcome,
 } from "@/lib/portal/crm";
+import { FIRST_OUTREACH_SUBJECT, FIRST_OUTREACH_TEXT, firstOutreachHtml } from "@/lib/portal/crm-email";
 
 const LIST = "/crm";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -289,15 +293,234 @@ export async function deleteContact(form: FormData) {
 
 // ── Outreach ───────────────────────────────────────────────────────────────
 
+interface SendAccount {
+  id: string;
+  status: string | null;
+  first_contacted_at: string | null;
+  email_opt_out: boolean | null;
+  do_not_market: boolean | null;
+  do_not_market_reason: string | null;
+}
+
+interface SendContact {
+  id: string;
+  account_id: string;
+  email: string;
+  is_primary: boolean;
+  email_status: string;
+}
+
+function mailConfig(): { apiKey: string; from: string; replyTo: string } | null {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.CRM_FROM_EMAIL?.trim() || process.env.CONTACT_FROM_EMAIL?.trim();
+  const replyTo =
+    process.env.CRM_REPLY_TO_EMAIL?.trim() || process.env.CRM_REPLY_TO?.trim() || process.env.CONTACT_TO_EMAIL?.trim() || CRM_REPLY_TO;
+  if (!apiKey || !from || !replyTo) return null;
+  return { apiKey, from, replyTo };
+}
+
+function ids(form: FormData, key: string): string[] {
+  return form
+    .getAll(key)
+    .map((value) => (typeof value === "string" ? value.trim() : ""))
+    .filter((value) => UUID.test(value));
+}
+
+/** Log a send only after Resend has accepted it, then set outreach_count from the event rows. */
+async function stampSent(
+  supabase: Awaited<ReturnType<typeof portalSupabase>>,
+  userId: string,
+  account: SendAccount,
+  contactId: string,
+  subject: string,
+  preview: string,
+  messageId: string,
+): Promise<boolean> {
+  const now = new Date().toISOString();
+  const { error } = await supabase.from("crm_outreach_events").insert({
+    account_id: account.id,
+    contact_id: contactId,
+    event_type: "email_sent",
+    channel: "email",
+    message_id: messageId,
+    subject,
+    body_preview: preview.slice(0, 500),
+    delivery_status: "sent",
+    occurred_at: now,
+    payload: { provider: "resend" },
+    created_by: userId,
+  });
+  if (error) {
+    console.error("[portal] resend accepted the mail but the event was not stored:", error);
+    return false;
+  }
+
+  const { count } = await supabase
+    .from("crm_outreach_events")
+    .select("id", { count: "exact", head: true })
+    .eq("account_id", account.id)
+    .eq("event_type", "email_sent");
+
+  const { error: accountError } = await supabase
+    .from("crm_accounts")
+    .update({
+      status: account.status === "not_contacted" ? "contacted" : account.status,
+      outreach_count: count ?? 1,
+      last_outreach_at: now,
+      first_contacted_at: account.first_contacted_at ?? now,
+    })
+    .eq("id", account.id);
+  if (accountError) console.error("[portal] send logged but account not stamped:", accountError);
+
+  const { error: contactError } = await supabase
+    .from("crm_contacts")
+    .update({ last_contacted_at: now })
+    .eq("id", contactId);
+  if (contactError) console.error("[portal] send logged but contact not stamped:", contactError);
+  return true;
+}
+
 /**
- * Record that a mail went out. The portal does not send it — see the compose section on the detail
- * page — so this is a human saying "I sent this", and the subject and body are stored as they were
- * at that moment rather than re-rendered later from a template that may since have been edited.
+ * Send the designed first-outreach mail. A row is written only when Resend returns an id.
+ * Accounts that `outreachBlock` refuses are skipped and never logged as sent.
+ */
+export async function sendFirstOutreach(form: FormData) {
+  const user = await requirePortalUser();
+  if (!user.isSuperAdmin) return failWith(LIST, "ej-behorig");
+
+  const accountIds = ids(form, "account");
+  const back = text(form, "return") === "detail" && accountIds.length === 1 ? detail(accountIds[0]) : `${LIST}?vy=att-kontakta`;
+  if (accountIds.length === 0) return failWith(back, "ogiltig");
+
+  const config = mailConfig();
+  if (!config) return failWith(back, "crm-mail-ej-konfigurerad");
+
+  const supabase = await portalSupabase();
+  const [{ data: accountRows, error: accountError }, { data: contactRows, error: contactError }] = await Promise.all([
+    supabase
+      .from("crm_accounts")
+      .select("id, status, first_contacted_at, email_opt_out, do_not_market, do_not_market_reason")
+      .in("id", accountIds),
+    supabase
+      .from("crm_contacts")
+      .select("id, account_id, email, is_primary, email_status")
+      .in("account_id", accountIds)
+      .eq("email_status", "active"),
+  ]);
+  if (accountError) return dbFail(back, accountError);
+  if (contactError) return dbFail(back, contactError);
+
+  const accounts = (accountRows ?? []) as SendAccount[];
+  const contacts = (contactRows ?? []) as SendContact[];
+  const html = firstOutreachHtml();
+  const resend = new Resend(config.apiKey);
+  let delivered = 0;
+  let skipped = 0;
+
+  for (const account of accounts) {
+    const active = contacts.filter((contact) => contact.account_id === account.id);
+    if (outreachBlock(account, active.length)) {
+      skipped += 1;
+      continue;
+    }
+    const contact = active.find((row) => row.is_primary) ?? active[0];
+    if (!contact) {
+      skipped += 1;
+      continue;
+    }
+    const { data, error } = await resend.emails.send({
+      from: config.from,
+      to: [contact.email],
+      replyTo: config.replyTo,
+      subject: FIRST_OUTREACH_SUBJECT,
+      text: FIRST_OUTREACH_TEXT,
+      html,
+    });
+    if (error || !data?.id) {
+      console.error("[portal] first outreach send failed:", { accountId: account.id, error });
+      skipped += 1;
+      continue;
+    }
+    const logged = await stampSent(
+      supabase,
+      user.id,
+      account,
+      contact.id,
+      FIRST_OUTREACH_SUBJECT,
+      FIRST_OUTREACH_TEXT,
+      data.id,
+    );
+    if (logged) delivered += 1;
+    else skipped += 1;
+  }
+
+  revalidatePath(LIST);
+  if (accountIds.length === 1) revalidatePath(detail(accountIds[0]));
+  if (delivered === 0) return failWith(back, "crm-utskick-misslyckades");
+  succeed(back, skipped > 0 ? "crm-utskick-delvis" : "crm-utskick-skickat");
+}
+
+/** A one-off mail typed on the detail page. Same rule: log only after Resend accepts it. */
+export async function sendCustomEmail(form: FormData) {
+  const { user, id, supabase } = await gate(form, "account_id");
+  const contactId = text(form, "contact_id");
+  const subject = text(form, "subject");
+  const body = text(form, "body");
+  if (!UUID.test(contactId) || !subject || !body) return failWith(detail(id), "ogiltig");
+
+  const config = mailConfig();
+  if (!config) return failWith(detail(id), "crm-mail-ej-konfigurerad");
+
+  const [{ data: account, error: accountError }, { data: contact, error: contactError }, { count: activeCount }] =
+    await Promise.all([
+      supabase
+        .from("crm_accounts")
+        .select("id, status, first_contacted_at, email_opt_out, do_not_market, do_not_market_reason")
+        .eq("id", id)
+        .maybeSingle(),
+      supabase
+        .from("crm_contacts")
+        .select("id, email, email_status")
+        .eq("id", contactId)
+        .eq("account_id", id)
+        .maybeSingle(),
+      supabase
+        .from("crm_contacts")
+        .select("id", { count: "exact", head: true })
+        .eq("account_id", id)
+        .eq("email_status", "active"),
+    ]);
+  if (accountError) return dbFail(detail(id), accountError);
+  if (contactError) return dbFail(detail(id), contactError);
+  if (!account || !contact || contact.email_status !== "active") return failWith(detail(id), "ogiltig");
+  if (outreachBlock(account, activeCount ?? 0)) return failWith(detail(id), "utskick-sparrat");
+
+  const resend = new Resend(config.apiKey);
+  const { data, error } = await resend.emails.send({
+    from: config.from,
+    to: [contact.email],
+    replyTo: config.replyTo,
+    subject,
+    text: body,
+  });
+  if (error || !data?.id) {
+    console.error("[portal] custom crm email failed:", error);
+    return failWith(detail(id), "crm-utskick-misslyckades");
+  }
+
+  const logged = await stampSent(supabase, user.id, account, contact.id, subject, body, data.id);
+  revalidatePath(detail(id));
+  revalidatePath(LIST);
+  if (!logged) return failWith(detail(id), "fel");
+  succeed(detail(id), "crm-utskick-skickat");
+}
+
+/**
+ * Record a mail that already left through someone's own client. This does not send anything.
  */
 export async function recordOutreach(form: FormData) {
   const { user, id, supabase } = await gate(form, "account_id");
   const contactId = text(form, "contact_id");
-  const templateId = text(form, "template_id");
   const subject = text(form, "subject");
   const body = text(form, "body");
   if (!UUID.test(contactId) || !subject || !body) return failWith(detail(id), "ogiltig");
@@ -317,7 +540,6 @@ export async function recordOutreach(form: FormData) {
   const { error } = await supabase.from("crm_outreach_events").insert({
     account_id: id,
     contact_id: contactId,
-    template_id: UUID.test(templateId) ? templateId : null,
     event_type: "email_sent",
     channel: "email",
     subject,
@@ -419,68 +641,4 @@ export async function logReply(form: FormData) {
   revalidatePath(detail(id));
   revalidatePath(LIST);
   succeed(detail(id), "crm-svar-registrerat");
-}
-
-// ── Templates ──────────────────────────────────────────────────────────────
-
-const TEMPLATES = "/crm/mallar";
-/** Lower-case, digits and dashes: it is a key, and `slug` is UNIQUE. */
-const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
-export async function createTemplate(form: FormData) {
-  const user = await requirePortalUser();
-  if (!user.isSuperAdmin) return failWith(TEMPLATES, "ej-behorig");
-
-  const name = text(form, "name");
-  const slug = text(form, "slug").toLowerCase();
-  const subject = text(form, "subject_template");
-  const body = text(form, "body_template");
-  if (!name || !subject || !body || !SLUG.test(slug)) return failWith(TEMPLATES, "ogiltig");
-
-  const supabase = await portalSupabase();
-  const { data, error } = await supabase
-    .from("crm_email_templates")
-    .insert({
-      name,
-      slug,
-      kind: text(form, "kind") || "first_outreach",
-      subject_template: subject,
-      body_template: body,
-      is_active: form.get("is_active") === "on",
-    })
-    .select("id")
-    .single();
-
-  if (error) {
-    if ((error as { code?: string }).code === "23505") return failWith(TEMPLATES, "slug-finns");
-    return dbFail(TEMPLATES, error);
-  }
-
-  revalidatePath(TEMPLATES);
-  succeed(`${TEMPLATES}?mall=${data.id}`, "crm-mall-skapad");
-}
-
-export async function updateTemplate(form: FormData) {
-  const { id, supabase } = await gate(form);
-  const name = text(form, "name");
-  const subject = text(form, "subject_template");
-  const body = text(form, "body_template");
-  if (!name || !subject || !body) return failWith(`${TEMPLATES}?mall=${id}`, "ogiltig");
-
-  const { data, error } = await supabase
-    .from("crm_email_templates")
-    .update({
-      name,
-      subject_template: subject,
-      body_template: body,
-      is_active: form.get("is_active") === "on",
-    })
-    .eq("id", id)
-    .select("id");
-
-  if (error) return dbFail(`${TEMPLATES}?mall=${id}`, error);
-  if (!data || data.length === 0) return failWith(TEMPLATES, "saknas");
-
-  revalidatePath(TEMPLATES);
-  succeed(`${TEMPLATES}?mall=${id}`, "crm-mall-sparad");
 }
