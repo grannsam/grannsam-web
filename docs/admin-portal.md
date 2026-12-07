@@ -388,6 +388,39 @@ result the server already has, and stop working without JavaScript. A redirect a
 that is safe to reload — the POST is not re-submitted — and an unknown code renders nothing rather
 than echoing the query string back onto the page.
 
+**Publishing an anslag notifies the förening, because the app's does.** The portal wrote the
+announcement and stopped there, so an anslag published from the portal reached nobody — same
+förening, same table, two outcomes depending on which surface the admin happened to use. The write
+is one row in `notificationsv2` with `target_type: 'community_all'` and no recipient; the database
+does everything after that, and it is worth knowing that it does rather than reaching for the push
+function:
+
+1. `trigger_v2_function_notifications_handle_target_community_all` fans the row out into one
+   `individual` row per profile in the förening, excluding the sender, skipping anyone whose
+   `notification_preferences` row for the event has `enabled = false`.
+2. `trigger_send_push_notification` fires on each of those and POSTs to `send-push-notifications`.
+
+So there is nothing to invoke. Writing the fan-out in the portal would duplicate a trigger and race
+with it.
+
+`lib/portal/notify.ts` has the shape, and every field in it was read off real app-created rows in
+production rather than inferred from the app's TypeScript — which caught two things:
+`action_data.announcementId` is a **number** (the app's own annotation says `string`, but the value
+comes from a bigint column), and `title`/`body` are empty strings rather than null, because the
+columns are NOT NULL and the localized copy is rendered at read and push time from `event_type` plus
+`action_data`. The Swedish body is ``Admin {{userName}} tillkännagav: "{{announcementPreview}}"``, so
+both keys must be present and non-empty or a member gets a push with a raw `{{placeholder}}` in it —
+which has happened twice in this product, and is why `tests/notifications/notificationCopy.test.ts`
+exists in the app repo.
+
+**Pinning notifies too; unpinning does not.** Straight from the app, which notifies on
+`if (!currentPinStatus)`. Creating with "fastnåla" ticked notifies once, not twice — that path never
+reaches `setAnnouncementPin`.
+
+**A failed notification does not fail the action.** By then the anslag is published, so reporting an
+error would be a lie about the part that worked. `anslag-skapat-utan-avisering` says exactly what
+happened and leaves the retry to the admin. The app, by contrast, ignores the result entirely.
+
 **`community_id` is never a form field.** It comes from the session every time. A hidden input would
 make the förening an access-control surface; RLS would refuse a foreign id, but not sending one
 means there is nothing to refuse. A super admin's `?forening=` picker is the one exception, and it

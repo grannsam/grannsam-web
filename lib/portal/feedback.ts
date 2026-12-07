@@ -19,6 +19,12 @@ export const MESSAGES: Record<string, string> = {
   "anslag-uppdaterat": "Anslaget uppdaterades.",
   "anslag-borttaget": "Anslaget togs bort.",
   "anslag-fastnalat": "Anslaget är nu fastnålat.",
+  // Published, but the förening was not told. A success, because the anslag is live — with the one
+  // thing that did not happen named, since the admin is the only one who can decide to retry.
+  "anslag-skapat-utan-avisering":
+    "Anslaget publicerades, men aviseringen till medlemmarna gick inte ut.",
+  "anslag-fastnalat-utan-avisering":
+    "Anslaget är nu fastnålat, men aviseringen till medlemmarna gick inte ut.",
   "anslag-losnalat": "Anslaget är inte längre fastnålat.",
   "medlem-godkand": "Medlemmen godkändes.",
   "medlem-nekad": "Medlemmen nekades.",

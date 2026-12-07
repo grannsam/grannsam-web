@@ -13,12 +13,19 @@
  *    access-control surface. RLS would refuse a foreign id anyway
  *    (`auth_user_is_admin() AND community_id = auth_user_community_id()`), but not sending it at
  *    all means there is nothing to refuse.
+ * 3. **Publishing notifies the förening, and so does pinning.** The app does both, so the portal
+ *    does both; an anslag that reaches nobody because it was written here rather than in the app is
+ *    not a smaller bug for being invisible. See `lib/portal/notify.ts` — one row, and the database
+ *    fans it out and pushes. A notification that fails does NOT fail the action: the anslag is
+ *    already published, so the admin is told the notice went out without one rather than being
+ *    shown an error about a thing that worked.
  */
 import { revalidatePath } from "next/cache";
 import { requirePortalUser } from "@/lib/portal/session";
 import { portalSupabase } from "@/lib/portal/supabase";
 import { resolveScope, withScope } from "@/lib/portal/scope";
 import { failWith, succeed } from "@/lib/portal/feedback";
+import { notifyNewAnnouncement } from "@/lib/portal/notify";
 
 const LIST = "/anslag";
 
@@ -62,17 +69,35 @@ export async function createAnnouncement(form: FormData) {
     if (error) return failWith(listPath, "fel", error);
   }
 
-  const { error } = await supabase.from("announcements").insert({
-    community_id: scope.communityId,
-    created_by: user.id,
-    content,
-    headline,
-    pin,
-    expiration_date: expiration,
-  });
+  // `.select()` here, unlike the other writes, because the notification needs the new row's id for
+  // its `action_url` and `action_data`. The SELECT policy passes for the author's own förening.
+  const { data: created, error } = await supabase
+    .from("announcements")
+    .insert({
+      community_id: scope.communityId,
+      created_by: user.id,
+      content,
+      headline,
+      pin,
+      expiration_date: expiration,
+    })
+    .select("id")
+    .single();
   if (error) return failWith(listPath, "fel", error);
 
+  const { error: notifyError } = await notifyNewAnnouncement(supabase, {
+    communityId: scope.communityId,
+    senderId: user.id,
+    senderName: user.fullName,
+    announcementId: created.id,
+    content,
+  });
+
   revalidatePath(LIST);
+  if (notifyError) {
+    console.error("[portal] anslag published but notification failed:", notifyError);
+    return succeed(listPath, "anslag-skapat-utan-avisering");
+  }
   succeed(listPath, "anslag-skapat");
 }
 
@@ -139,7 +164,8 @@ export async function setAnnouncementPin(form: FormData) {
   // somebody else's notice board.
   const { data: row, error: readError } = await supabase
     .from("announcements")
-    .select("id, community_id")
+    // `content` so pinning can notify without a second read — see rule 3.
+    .select("id, community_id, content")
     .eq("id", id)
     .maybeSingle();
 
@@ -164,6 +190,25 @@ export async function setAnnouncementPin(form: FormData) {
   if (error) return failWith(listPath, "fel", error);
   if (!data || data.length === 0) return failWith(listPath, "saknas");
 
+  // Pinning notifies; unpinning does not. Straight from the app, which notifies on
+  // `if (!currentPinStatus)` — bringing an anslag back to the top is an announcement, taking it
+  // down is not. Creating with "fastnåla" ticked notifies once, from createAnnouncement, not twice:
+  // that path never reaches here.
+  let notifyError: unknown = null;
+  if (pin) {
+    ({ error: notifyError } = await notifyNewAnnouncement(supabase, {
+      communityId: row.community_id,
+      senderId: user.id,
+      senderName: user.fullName,
+      announcementId: id,
+      content: row.content ?? "",
+    }));
+  }
+
   revalidatePath(LIST);
+  if (notifyError) {
+    console.error("[portal] anslag pinned but notification failed:", notifyError);
+    return succeed(listPath, "anslag-fastnalat-utan-avisering");
+  }
   succeed(listPath, pin ? "anslag-fastnalat" : "anslag-losnalat");
 }
