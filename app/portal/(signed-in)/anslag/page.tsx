@@ -116,7 +116,19 @@ export default async function AnslagPage({
       </details>
 
       {pinned && (
-        <Section icon="pin" title="Fastnålat" hint="Ligger högst upp i appen för alla i föreningen.">
+        <Section
+          icon="pin"
+          title="Fastnålat"
+          /* Pinning decides position, "Visas till och med" decides whether it is shown at all — and
+           * the app honours the expiry for a pinned anslag like any other. So this hint cannot
+           * promise the top of the app unconditionally: once the date has passed the anslag is
+           * pinned to a place nobody can see. The row itself already carries the Utgånget badge. */
+          hint={
+            hasExpired(pinned.expiration_date)
+              ? "Utgånget — visas inte längre i appen, trots att det är fastnålat."
+              : "Ligger högst upp i appen för alla i föreningen."
+          }
+        >
           <ul className="stack">
             <AnnouncementRow row={pinned} scope={scope} isSuper={user.isSuperAdmin} avatars={avatars} />
           </ul>
