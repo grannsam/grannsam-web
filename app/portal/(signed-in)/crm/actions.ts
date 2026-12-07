@@ -310,13 +310,38 @@ interface SendContact {
   email_status: string;
 }
 
+/**
+ * `grannsam.nu` is verified in Resend. `send.grannsam.nu` is not, and the contact form's
+ * `CONTACT_FROM_EMAIL` uses it (`kontakt@send.grannsam.nu`). Inheriting that address makes every
+ * CRM send a 403, so CRM sends from `info@grannsam.nu` unless `CRM_FROM_EMAIL` names another
+ * address on the verified domain.
+ */
+const CRM_FROM = "Grannsam <info@grannsam.nu>";
+
+function crmFrom(): string {
+  const configured = process.env.CRM_FROM_EMAIL?.trim();
+  if (configured && !/send\.grannsam\.nu/i.test(configured)) return configured;
+  return CRM_FROM;
+}
+
 function mailConfig(): { apiKey: string; from: string; replyTo: string } | null {
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.CRM_FROM_EMAIL?.trim() || process.env.CONTACT_FROM_EMAIL?.trim();
+  const from = crmFrom();
   const replyTo =
     process.env.CRM_REPLY_TO_EMAIL?.trim() || process.env.CRM_REPLY_TO?.trim() || process.env.CONTACT_TO_EMAIL?.trim() || CRM_REPLY_TO;
   if (!apiKey || !from || !replyTo) return null;
   return { apiKey, from, replyTo };
+}
+
+function resendMessage(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") {
+    return error.message;
+  }
+  return "";
+}
+
+function sendFailedCode(error: unknown): "crm-avsandare-ej-verifierad" | "crm-utskick-misslyckades" {
+  return /domain not verified/i.test(resendMessage(error)) ? "crm-avsandare-ej-verifierad" : "crm-utskick-misslyckades";
 }
 
 function ids(form: FormData, key: string): string[] {
@@ -416,6 +441,7 @@ export async function sendFirstOutreach(form: FormData) {
   const resend = new Resend(config.apiKey);
   let delivered = 0;
   let skipped = 0;
+  let failure: "crm-avsandare-ej-verifierad" | "crm-utskick-misslyckades" | null = null;
 
   for (const account of accounts) {
     const active = contacts.filter((contact) => contact.account_id === account.id);
@@ -438,7 +464,9 @@ export async function sendFirstOutreach(form: FormData) {
     });
     if (error || !data?.id) {
       console.error("[portal] first outreach send failed:", { accountId: account.id, error });
+      failure = sendFailedCode(error);
       skipped += 1;
+      if (failure === "crm-avsandare-ej-verifierad") break;
       continue;
     }
     const logged = await stampSent(
@@ -456,7 +484,7 @@ export async function sendFirstOutreach(form: FormData) {
 
   revalidatePath(LIST);
   if (accountIds.length === 1) revalidatePath(detail(accountIds[0]));
-  if (delivered === 0) return failWith(back, "crm-utskick-misslyckades");
+  if (delivered === 0) return failWith(back, failure ?? "crm-utskick-misslyckades");
   succeed(back, skipped > 0 ? "crm-utskick-delvis" : "crm-utskick-skickat");
 }
 
@@ -505,7 +533,7 @@ export async function sendCustomEmail(form: FormData) {
   });
   if (error || !data?.id) {
     console.error("[portal] custom crm email failed:", error);
-    return failWith(detail(id), "crm-utskick-misslyckades");
+    return failWith(detail(id), sendFailedCode(error), error);
   }
 
   const logged = await stampSent(supabase, user.id, account, contact.id, subject, body, data.id);

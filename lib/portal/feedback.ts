@@ -40,8 +40,8 @@ export const MESSAGES: Record<string, string> = {
   "meddelande-skickat": "Meddelandet skickades.",
   "forening-skapad": "Föreningen skapades.",
   "forening-uppdaterad": "Föreningen uppdaterades.",
-  "crm-utskick-skickat": "Utskicket skickades och CRM uppdaterades.",
-  "crm-utskick-delvis": "En del utskick gick iväg och CRM uppdaterades, men några mottagare hoppades över eller misslyckades.",
+  "crm-utskick-skickat": "Utskicket skickades till föreningens adress och CRM uppdaterades. Det hamnar inte i din egen inkorg.",
+  "crm-utskick-delvis": "En del utskick gick iväg till föreningarnas adresser och CRM uppdaterades, men några mottagare hoppades över eller misslyckades.",
 
   // CRM (superadmin only)
   "crm-konto-skapat": "Föreningen lades till i CRM.",
@@ -69,7 +69,8 @@ export const MESSAGES: Record<string, string> = {
   "tomt-meddelande": "Skriv något innan du skickar.",
   "redan-taget": "Någon annan hann före — ladda om sidan.",
   "crm-mail-ej-konfigurerad": "CRM-utskick kan inte skicka än. Lägg in e-postinställningarna för CRM först.",
-  "crm-utskick-misslyckades": "Inga utskick kunde skickas. Kontrollera mall, mottagare och e-postkonfiguration.",
+  "crm-avsandare-ej-verifierad": "Resend avvisade avsändaren. CRM skickar från info@grannsam.nu, och den domänen måste vara verifierad. Inget mejl lämnade.",
+  "crm-utskick-misslyckades": "Inga utskick kunde skickas. Inget mejl lämnade, och CRM ändrades inte.",
   "ogiltig-epost": "Det där ser inte ut som en e-postadress.",
   "orgnr-finns": "Det organisationsnumret finns redan i CRM.",
   "epost-finns": "Adressen finns redan på den föreningen.",
@@ -85,9 +86,19 @@ export function messageFor(code: string | string[] | undefined): string | null {
   return MESSAGES[code] ?? null;
 }
 
+/**
+ * Attach `ok` or `fel` without clobbering a path that already has a query, such as
+ * `/crm?vy=att-kontakta`. A second `?` is not a query parameter, so the banner never rendered.
+ */
+function redirectWith(path: string, key: "ok" | "fel", code: string): never {
+  const url = new URL(path, "http://localhost");
+  url.searchParams.set(key, code);
+  redirect(`${url.pathname}${url.search}`);
+}
+
 /** Leaves the action with a success banner on `path`. */
 export function succeed(path: string, code: keyof typeof MESSAGES | string): never {
-  redirect(`${path}?ok=${encodeURIComponent(code)}`);
+  redirectWith(path, "ok", code);
 }
 
 /** Leaves the action with an error banner on `path`. Logs `detail` server-side only. */
@@ -97,5 +108,5 @@ export function failWith(
   detail?: unknown,
 ): never {
   if (detail !== undefined) console.error(`[portal] ${code}:`, detail);
-  redirect(`${path}?fel=${encodeURIComponent(code)}`);
+  redirectWith(path, "fel", code);
 }

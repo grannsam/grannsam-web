@@ -19,6 +19,7 @@ import { FIRST_OUTREACH_SUBJECT, FIRST_OUTREACH_TEXT } from "@/lib/portal/crm-em
 import { Alert } from "../../Alert";
 import { Icon } from "../../Icon";
 import { Empty, Section } from "../../Section";
+import { PendingSubmit } from "../PendingSubmit";
 import {
   addContact,
   deleteContact,
@@ -317,10 +318,9 @@ export default async function CrmAccountPage({
               <form action={sendFirstOutreach}>
                 <input type="hidden" name="return" value="detail" />
                 <input type="hidden" name="account" value={account.id} />
-                <button type="submit" className="btn">
-                  <Icon name="send" size={17} />
+                <PendingSubmit pendingLabel="Skickar…" icon="send">
                   Skicka
-                </button>
+                </PendingSubmit>
               </form>
               <form action={recordOutreach}>
                 {accountField}
@@ -364,10 +364,9 @@ export default async function CrmAccountPage({
               <textarea id="custom-body" name="body" required placeholder="Skriv mejlet här." />
             </div>
             <div className="btn-row">
-              <button type="submit" className="btn">
-                <Icon name="send" size={17} />
+              <PendingSubmit pendingLabel="Skickar…" icon="send">
                 Skicka
-              </button>
+              </PendingSubmit>
             </div>
           </form>
         </Section>

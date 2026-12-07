@@ -9,6 +9,7 @@ import { Icon } from "../Icon";
 import { Empty, Section } from "../Section";
 import { createAccount, sendFirstOutreach } from "./actions";
 import { CrmSelection } from "./CrmSelection";
+import { PendingSubmit } from "./PendingSubmit";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "CRM" };
@@ -57,7 +58,7 @@ const VIEWS: { key: ViewKey; label: string; icon: string; hint: string }[] = [
     key: "att-kontakta",
     label: "Att kontakta",
     icon: "send",
-    hint: "Inte kontaktade än, tillåtna för utskick och med en aktiv e-postadress.",
+    hint: "Inte kontaktade än, tillåtna för utskick och med en aktiv e-postadress. Mejlet går till den adressen, från info@grannsam.nu.",
   },
   { key: "svar", label: "Svar", icon: "inbox", hint: "Har svarat och väntar på dig." },
   { key: "kontaktade", label: "Kontaktade", icon: "check", hint: "Mejl har gått ut, inget svar än." },
@@ -278,10 +279,9 @@ export default async function CrmPage({
             </ul>
             <div className="btn-row">
               <CrmSelection />
-              <button type="submit" className="btn">
-                <Icon name="send" size={17} />
+              <PendingSubmit pendingLabel="Skickar…" icon="send">
                 Skicka första utskicket till markerade
-              </button>
+              </PendingSubmit>
             </div>
           </Section>
         </form>
