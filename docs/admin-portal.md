@@ -182,7 +182,8 @@ because steps 5 and 6 are the two that `db push` will never do for you.
    this repo; any *further* callback URL (a fixed staging host, another dev port) needs the same
    request to them, because matching is exact.
 3. **Env** — `PORTAL_HOST`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-   `CRIIPTO_DOMAIN`, `CRIIPTO_CLIENT_ID`, and optionally `CRM_REPLY_TO`. **No
+   `CRIIPTO_DOMAIN`, `CRIIPTO_CLIENT_ID`, `PORTAL_EXPECTED_SUPABASE_REF` (production only — see
+   step 4), and optionally `CRM_REPLY_TO`. **No
    `CRIIPTO_CLIENT_SECRET`** — the application is a public client (measured; see above). See
    `.env.example`. The Supabase and Criipto values are the same ones the app ships with, in the app
    repo's `eas.json` under `build.production.env` (prod) and `build.preview.env` (dev).
@@ -199,11 +200,26 @@ because steps 5 and 6 are the two that `db push` will never do for you.
    and show them the wrong förening's members. There are no hardcoded project refs anywhere in this
    repo, by design, so the environment is the whole of the configuration.
 
-   Which is why **the sidebar shows the project ref it is actually pointed at**, under the signed-in
-   name, to superadmins only. It is derived from `NEXT_PUBLIC_SUPABASE_URL` rather than compared
-   against a hardcoded list — the portal renders the fact and leaves the verdict to the person who
-   knows what it should say. Prod is `yikpinfalzamshlcyxcs`; dev is `tgsqizqccxzqktuadecb`. A board
-   member does not see it, and it is in the client bundle regardless, being a `NEXT_PUBLIC_` value.
+   Which is why **the sidebar warns when the portal is pointed somewhere it should not be** — and
+   says nothing when it is not. `PORTAL_EXPECTED_SUPABASE_REF` carries the expectation and only
+   production sets it; `backendNotice()` in `lib/portal/backend.ts` compares it against the ref
+   derived from `NEXT_PUBLIC_SUPABASE_URL`. Match, and there is no chip at all. No expectation set,
+   and an amber **Testmiljö** chip appears, with the ref in its `title`. Expectation set and not
+   matched, and a red **Fel databas** chip shows the ref actually in use. Superadmins only.
+
+   The first version printed the raw project ref for every superadmin and left the verdict to the
+   reader. That was **wrong about who the readers are**: `is_super_admin` is not "engineer", it is
+   Grannsam staff, and a 20-character identifier in grey monospace sat in front of people doing
+   outreach all day while telling them nothing they could act on. The one person who could act on it
+   only ever looks at deploy time. Hence the inversion — silence when right, loud when wrong — which
+   also makes the signal stronger, because a mismatch now has to be noticed rather than compared.
+
+   Still no project ref in this repo: the expectation is configuration, like the URL it is checked
+   against, and lives in the same place. Being server-only it is read per request rather than
+   inlined at build time, so a typo is corrected without a rebuild. An **unset** expectation means
+   "assume this is not production" — a new environment gets the amber chip until someone says
+   otherwise, which fails in the safe direction. The comparison is case-insensitive, because a DNS
+   host is, and a false "wrong database" would teach everyone to ignore the chip.
 
 5. **Before anyone can use the staff surfaces**, at least one profile on the *production* backend
    needs `is_super_admin = true` — `/foreningar` and `/crm` answer 404 to everyone else, and nothing
