@@ -175,17 +175,34 @@ signed out until they reloaded twice.
    this repo; any *further* callback URL (a fixed staging host, another dev port) needs the same
    request to them, because matching is exact.
 3. **Env** — `PORTAL_HOST`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-   `CRIIPTO_DOMAIN`, `CRIIPTO_CLIENT_ID`. **No `CRIIPTO_CLIENT_SECRET`** — the application is a
-   public client (measured; see above). See `.env.example`.
+   `CRIIPTO_DOMAIN`, `CRIIPTO_CLIENT_ID`, and optionally `CRM_REPLY_TO`. **No
+   `CRIIPTO_CLIENT_SECRET`** — the application is a public client (measured; see above). See
+   `.env.example`. The Supabase and Criipto values are the same ones the app ships with, in the app
+   repo's `eas.json` under `build.production.env` (prod) and `build.preview.env` (dev).
 4. Point previews at the **dev** Supabase project (`tgsqizqccxzqktuadecb`) and production at prod
    (`yikpinfalzamshlcyxcs`).
 
    **This is the only thing that distinguishes a dev portal from a production one.** Same code, same
    Criipto application, same BankID — two environment variables decide which database an admin is
    administering. A production deploy carrying dev's URL and anon key would sign people in happily
-   and show them the wrong förening's members, with nothing on screen to say so. There are no
-   hardcoded project refs anywhere in this repo, by design, so the environment is the whole of the
-   configuration and deserves to be checked by eye at least once per environment.
+   and show them the wrong förening's members. There are no hardcoded project refs anywhere in this
+   repo, by design, so the environment is the whole of the configuration.
+
+   Which is why **the sidebar shows the project ref it is actually pointed at**, under the signed-in
+   name, to superadmins only. It is derived from `NEXT_PUBLIC_SUPABASE_URL` rather than compared
+   against a hardcoded list — the portal renders the fact and leaves the verdict to the person who
+   knows what it should say. Prod is `yikpinfalzamshlcyxcs`; dev is `tgsqizqccxzqktuadecb`. A board
+   member does not see it, and it is in the client bundle regardless, being a `NEXT_PUBLIC_` value.
+
+5. **Before anyone can use the staff surfaces**, at least one profile on the *production* backend
+   needs `is_super_admin = true` — `/foreningar` and `/crm` answer 404 to everyone else, and nothing
+   in the portal can grant the first one. Check it on prod before announcing the URL.
+
+6. **`/crm` needs its own data.** The `crm_*` tables arrive with the migrations, but the 37 imported
+   föreningar are a seed file that `db push` does not apply (`supabase/seed/ursvik_crm_import.sql`,
+   run-once — its contact inserts have no `on conflict`). And the seeded email template on prod will
+   be the migration's original text, not whatever has since been edited on dev: migrations carry
+   schema, not rows. `/crm/mallar` is how to fix that in place.
 
 ## Built, and not yet built
 
@@ -199,6 +216,7 @@ signed out until they reloaded twice.
 | Ärenden — take, resolve, put down, reopen, images | ✅ |
 | Chattar — read every thread you are in, reply, unread marking | ✅ |
 | Föreningar — superadmin: list, create, edit | ✅ |
+| CRM — superadmin: outreach pipeline, contacts, templates, timeline | ✅ |
 
 What is deliberately NOT here: sending images or files in a chat (needs an upload to the private
 `chat-images` bucket plus `metadata.image_path`, and a row the app cannot render is worse than no
@@ -209,6 +227,78 @@ admin to, but the app offers it nowhere, so the portal would be inventing a capa
 Unbuilt nav items render as a dimmed row marked "Snart" rather than a link. A nav that promises a
 page and delivers a 404 is worse than one that admits the page is not there, and stub pages would
 only have to be written, reviewed and deleted.
+
+## CRM (`/crm`) — staff only
+
+The `crm_*` tables arrived in the app repo on 2026-12-04 as
+`supabase/migrations/20261205002000_portal_crm_mvp.sql` (PR #346), whose header says they are
+"consumed by grannsam-web /crm". This is that consumer: `crm_accounts` (BRF prospects),
+`crm_contacts` (their addresses), `crm_email_templates` and `crm_outreach_events` (an append-only
+timeline). All four are superadmin-only through `auth_user_is_super_admin()`, and the pages answer
+`notFound()` to a BRF admin — the same rule as Föreningar, because a 404 says "no such page for you"
+without confirming what is behind it.
+
+**The portal does not send the mail.** There is no CRM sending path in the product; the only mail
+Grannsam sends is transactional, through the `send-support-email` and `send-auth-email` edge
+functions. So `/crm/<id>` renders the mail from a template, hands it to the admin's own mail client
+with `mailto:`, and then records what they say they sent. For cold outreach that is a feature, not a
+shortcut: a human reads the thing once more before a real board receives it, and
+`crm_outreach_events.message_id` stays empty and ready for the day a real sender exists. Two
+buttons, never one — a single button that claimed to send *and* log would log mails that never left.
+
+**Three independent reasons not to write to a förening**, all checked in one place
+(`outreachBlock` in `lib/portal/crm.ts`) because the one that gets forgotten is the one that mails a
+board who asked us to stop: `email_opt_out` (they asked), `do_not_market` (we decided — the first
+import flagged 14 of 37 this way) and having no contact whose `email_status` is `active`. When any
+of them is true the compose section is replaced by the reason, in red, and `recordOutreach` refuses
+the write as well, so a stale tab cannot get around it.
+
+**A bounce is not a reply, and neither is an out-of-office.** `REPLY_OUTCOME` in
+`lib/portal/crm.ts` carries a `human` flag, and only a human reply sets `has_replied` and
+`last_reply_at`. Counting a mail server as a reply would quietly inflate every reply rate the
+pipeline exists to measure. An opt-out or a bounce also marks the *address*, not just the förening,
+so the next campaign cannot offer a dead or unwelcome contact as a valid choice.
+
+**`outreach_count` is counted, not incremented.** Nothing in the schema maintains it, and
+read-add-write would race. After each send the portal sets it to the number of `email_sent` events
+the account has — the events table is append-only and is the truth, so two people recording sends at
+once converge on the right number instead of losing one.
+
+**The primary-contact flag moves in two steps, in one order.**
+`crm_contacts_one_primary_per_account` is a unique partial index, so there is no upsert for it: the
+old primary is cleared *before* the new one is set. The other order is a guaranteed 23505. PostgREST
+gives no transaction here, so the failure mode is an account briefly with no primary — visible,
+harmless, fixed by clicking again — rather than an error with the old flag still set and the user
+believing it moved.
+
+**The views are the UI.** Five pills across the top — Att kontakta, Svar, Kontaktade, Ej utskick,
+Alla — each carrying its own count, which is why there is no separate row of stat cards. A flat list
+sorted by name makes "who do I write to next" a reading exercise; the pills answer it in one click.
+Template and address are chosen with `?mall=` and `?kontakt=` on the same page and a GET button, so
+the draft re-renders on the server, every draft is a URL you can reopen, and the portal keeps its
+"no client bundle" property. The defaults — first active template, primary active address — mean the
+common case needs no clicks at all.
+
+**Templates are editable here** because the seeded one had already been rewritten directly in the
+database by the time the portal came to read it. Its preview renders against a made-up förening on
+purpose: what you are checking is whether the placeholders land in the right places, and a real name
+makes that harder to see. An unrecognised placeholder is left standing as `{{whatever}}`, visible in
+the preview, and blocks "Markera som skickat" — a hole you can see gets fixed, a hole that renders
+as nothing ships a sentence with a gap in it to a real board.
+
+### Two migrations, and only one of them is merged
+
+`/crm` reads `do_not_market`, `do_not_market_reason` and `verification_status`, which are NOT in
+PR #346. They come from `20261205004500_portal_crm_marketing_flags.sql` on the app repo's
+`feat/portal-crm-import` branch — applied to dev, **unmerged and with no PR**, alongside the seed
+that loaded the 37 Ursvik föreningar. The portal reads them anyway, because `do_not_market` is the
+flag that keeps 14 of those 37 from being mailed, and shipping a cold-outreach tool that ignores it
+is the one failure worth avoiding above all others here.
+
+So the order is fixed: that branch has to merge and reach a backend before `/crm` is useful on it.
+Until then the page tells the truth rather than guessing — a `PGRST205` (no such table) or `42703`
+(no such column) renders a red banner naming both migrations, instead of a confident "Inget här just
+nu" over a schema that does not exist. Both codes were checked against dev, not assumed.
 
 ## How the pages are built
 
@@ -438,3 +528,15 @@ repo is the pattern to copy if this needs doing again.
   (`prompt=login`). Whether an admin session should be shorter than a member's is undecided.
 - **Swedish only.** The app is sv/en. The portal is sv, with no i18n scaffolding yet — cheap to add
   before there is copy to migrate, expensive after.
+- **Who actually sends the CRM mail.** Today: the admin's own mail client, via `mailto:`, with the
+  portal recording it. A real sender would be an edge function on the existing Resend account, which
+  brings a secret, a prod deploy, delivery and bounce webhooks (`message_id` and `delivery_status`
+  are already in the schema for them) and a decision about what the From address should be. Not
+  started.
+- **Closing the loop.** `crm_accounts.community_id` links a prospect to a real förening once they
+  sign up, and the portal shows the link when it is set — but nothing sets it, and
+  `crm_accounts.status` has no "customer" value to move to. The pipeline currently ends at
+  *Intresserad*.
+- **Where the imports come from.** `crm_accounts.source` records it (`ursvik_xlsx_2026_11_26` for
+  the first 37, `portal_manual` for anything added here). Bulk imports stay migrations in the app
+  repo; the portal's add form is for one förening you found yourself.

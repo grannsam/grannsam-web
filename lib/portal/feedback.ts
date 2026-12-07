@@ -37,6 +37,24 @@ export const MESSAGES: Record<string, string> = {
   "crm-utskick-skickat": "Utskicket skickades och CRM uppdaterades.",
   "crm-utskick-delvis": "En del utskick gick iväg och CRM uppdaterades, men några mottagare hoppades över eller misslyckades.",
 
+  // CRM (superadmin only)
+  "crm-konto-skapat": "Föreningen lades till i CRM.",
+  "crm-konto-uppdaterat": "Uppgifterna sparades.",
+  "crm-anteckning-sparad": "Anteckningen sparades.",
+  "crm-status-andrad": "Statusen ändrades.",
+  "crm-status-oforandrad": "Statusen var redan den.",
+  "crm-ej-utskick": "Föreningen är nu undantagen från utskick.",
+  "crm-utskick-tillatet": "Undantaget togs bort — utskick är tillåtna igen.",
+  "crm-kontakt-tillagd": "Kontakten lades till.",
+  "crm-primar-kontakt": "Kontakten är nu den primära.",
+  "crm-kontakt-aktiv": "Adressen är aktiv igen.",
+  "crm-kontakt-sparrad": "Adressen används inte längre för utskick.",
+  "crm-kontakt-borttagen": "Kontakten togs bort.",
+  "crm-utskick-registrerat": "Utskicket registrerades.",
+  "crm-svar-registrerat": "Svaret registrerades.",
+  "crm-mall-skapad": "Mallen skapades.",
+  "crm-mall-sparad": "Mallen sparades.",
+
   // Failures
   "ej-behorig": "Du har inte behörighet till den åtgärden.",
   "saknas": "Posten finns inte, eller är inte din att ändra.",
@@ -46,6 +64,13 @@ export const MESSAGES: Record<string, string> = {
   "redan-taget": "Någon annan hann före — ladda om sidan.",
   "crm-mail-ej-konfigurerad": "CRM-utskick kan inte skicka än. Lägg in e-postinställningarna för CRM först.",
   "crm-utskick-misslyckades": "Inga utskick kunde skickas. Kontrollera mall, mottagare och e-postkonfiguration.",
+  "ogiltig-epost": "Det där ser inte ut som en e-postadress.",
+  "orgnr-finns": "Det organisationsnumret finns redan i CRM.",
+  "epost-finns": "Adressen finns redan på den föreningen.",
+  "slug-finns": "Det namnet (slug) är redan taget.",
+  "skal-saknas": "Skriv varför föreningen undantas från utskick.",
+  "utskick-sparrat": "Föreningen är spärrad för utskick — inget registrerades.",
+  "kontakt-ej-sparad": "Föreningen skapades, men e-postadressen sparades inte. Lägg till den här.",
   "fel": "Det gick inte. Försök igen, och hör av dig om det upprepas.",
 };
 

@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { SITE_URL } from "@/lib/site";
-import { replaceTemplate } from "./crm";
+
+function fill(template: string, values: Record<string, string | null | undefined>): string {
+  return template.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (whole, rawKey: string) => {
+    const value = values[rawKey.toLowerCase()];
+    return value == null || value === "" ? whole : value;
+  });
+}
 
 /** HTML bodies owned by the portal, keyed by `crm_email_templates.slug`. */
 const HTML_BY_SLUG: Record<string, string> = {
@@ -39,7 +45,7 @@ export function renderCrmEmailBody(opts: {
   };
 
   const htmlSource = loadCrmHtmlTemplate(opts.slug);
-  const html = htmlSource ? replaceTemplate(htmlSource, values) : null;
-  const text = replaceTemplate(opts.bodyTemplate, values);
+  const html = htmlSource ? fill(htmlSource, values) : null;
+  const text = fill(opts.bodyTemplate, values);
   return { html, text };
 }

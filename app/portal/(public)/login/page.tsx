@@ -1,5 +1,5 @@
 import { PORTAL_PATHS } from "@/lib/portal/config";
-import { Icon } from "../../(signed-in)/Icon";
+import { BrandLeaf, Icon } from "../../(signed-in)/Icon";
 
 export const metadata = { title: "Logga in" };
 
@@ -33,8 +33,8 @@ export default async function LoginPage({
   return (
     <div className="auth-wrap">
       <div className="auth-card">
-        <div className="logo" aria-hidden="true">
-          G
+        <div className="logo">
+          <BrandLeaf size={56} />
         </div>
         <h1>Grannsam Adminportal</h1>
         <p>För föreningens styrelse och Grannsams personal.</p>

@@ -53,7 +53,7 @@ export default async function PortalHome({
   const supabase = await portalSupabase();
   const communityId = scope.communityId;
 
-  const [members, waiting, announcements, openReports, communities, latestReports] =
+  const [members, waiting, announcements, openReports, communities, crmWaiting, latestReports] =
     await Promise.all([
       communityId
         ? supabase
@@ -90,6 +90,14 @@ export default async function PortalHome({
       user.isSuperAdmin
         ? supabase.from("communities").select("id", { count: "exact", head: true })
         : Promise.resolve({ count: null }),
+      // Staff only, and not scoped to a förening: a CRM reply is waiting on Grannsam, not on a
+      // board. It joins the band rather than the stat cards because it is a thing to do today.
+      user.isSuperAdmin
+        ? supabase
+            .from("crm_accounts")
+            .select("id", { count: "exact", head: true })
+            .in("status", ["replied", "interested"])
+        : Promise.resolve({ count: null }),
       communityId
         ? supabase
             .from("reports")
@@ -106,6 +114,7 @@ export default async function PortalHome({
   const recent = ((latestReports as { data?: unknown }).data ?? []) as unknown as RecentReport[];
   const pending = ((waiting as { data?: unknown }).data ?? []) as WaitingMember[];
   const unclaimed = recent.filter((report) => !report.admin_id).length;
+  const crm = crmWaiting.count ?? 0;
 
   // One signing request covers every face on the page.
   const avatars = await signStored("avatars", [
@@ -135,7 +144,7 @@ export default async function PortalHome({
       {/* The band only exists when something is actually waiting. A permanent "allt är klart"
           banner is furniture; an admin learns to stop seeing it, and then stops seeing it on the
           day it says something else. */}
-      {(pending.length > 0 || unclaimed > 0) && (
+      {(pending.length > 0 || unclaimed > 0 || crm > 0) && (
         <div className="band">
           <div className="grow">
             <h2>Väntar på dig</h2>
@@ -147,6 +156,7 @@ export default async function PortalHome({
                 unclaimed > 0
                   ? `${unclaimed} ${unclaimed === 1 ? "ärende" : "ärenden"} som ingen har tagit`
                   : null,
+                crm > 0 ? `${crm} i CRM som har svarat` : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -169,6 +179,12 @@ export default async function PortalHome({
           {pending.length === 0 && unclaimed > 0 && (
             <Link className="btn" href={withScope("/arenden", scope, user)}>
               Till ärendena
+              <Icon name="arrow-right" size={16} />
+            </Link>
+          )}
+          {pending.length === 0 && unclaimed === 0 && crm > 0 && (
+            <Link className="btn" href="/crm?vy=svar">
+              Till CRM
               <Icon name="arrow-right" size={16} />
             </Link>
           )}

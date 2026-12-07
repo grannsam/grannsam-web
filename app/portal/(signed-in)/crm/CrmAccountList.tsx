@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { crmStatusLabel, crmStatusTone, crmVerificationLabel, type CrmStatus } from "@/lib/portal/crm";
+import { statusOf, VERIFICATION, type AccountStatus } from "@/lib/portal/crm";
 import { formatDateTime } from "@/lib/portal/format";
 import { Empty } from "../Section";
 import { Icon } from "../Icon";
@@ -16,7 +16,7 @@ export interface CrmListAccount {
   postcode: string | null;
   website: string | null;
   source: string;
-  status: CrmStatus;
+  status: AccountStatus;
   verification_status: string;
   do_not_market: boolean;
   do_not_market_reason: string | null;
@@ -49,8 +49,8 @@ function haystackFor(account: CrmListAccount, contact: CrmListContact | null): s
       account.website,
       account.source,
       account.do_not_market_reason,
-      crmStatusLabel(account.status),
-      crmVerificationLabel(account.verification_status),
+      statusOf(account.status).label,
+      VERIFICATION[account.verification_status]?.label,
       contact?.email,
       contact?.name,
     ]
@@ -211,8 +211,8 @@ function AccountSummary({
       <div className="title">
         <span className="crm-name">{account.name}</span>
         <span className="crm-badges">
-          <span className={`badge ${crmStatusTone(account.status)}`}>{crmStatusLabel(account.status)}</span>
-          <span className="badge grey">{crmVerificationLabel(account.verification_status)}</span>
+          <span className={`badge ${statusOf(account.status).tone}`}>{statusOf(account.status).label}</span>
+          <span className="badge grey">{VERIFICATION[account.verification_status]?.label ?? account.verification_status}</span>
           {account.do_not_market && <span className="badge red">Ej för marknadsutskick</span>}
         </span>
       </div>

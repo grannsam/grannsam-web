@@ -106,20 +106,9 @@
 }
 
 .portal-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
-.portal-brand .dot {
-  width: 30px;
-  height: 30px;
-  border-radius: 999px;
-  background: var(--green);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  font-family: var(--font-display), serif;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1;
-}
+/* The leaf is the mark, not a letter in a circle: see BrandLeaf in (signed-in)/Icon.tsx. It is
+   drawn in currentColor, so the colour lives here and nowhere else. */
+.portal-brand .leaf { color: var(--green); }
 .portal-brand .words { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
 .portal-brand strong { font-family: var(--font-display), serif; font-size: 18px; letter-spacing: -0.02em; }
 .portal-brand span { color: var(--muted-2); font-size: 11.5px; }
@@ -154,7 +143,10 @@
   padding: 1px 6px;
   font-weight: 600;
 }
-.portal-nav a[aria-current="page"] .count { background: rgba(255, 255, 255, 0.25); }
+/* A white count on a translucent white pill over green measures 3.01:1 — it fails AA at this
+ * size. The pill goes opaque and the figure goes green instead: 6.1:1, and the number is the part
+ * you came to read. */
+.portal-nav a[aria-current="page"] .count { background: #fff; color: var(--green-dark); }
 .portal-nav .soon {
   font-size: 11px;
   color: var(--muted); /* --muted-2 on --wash is 4.26:1 and fails AA at this size */
@@ -169,6 +161,17 @@
 .portal-who .me > div { min-width: 0; }
 .portal-who .name { font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .portal-who .role { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The Supabase project this portal is pointed at, for superadmins. Monospace because it is an
+ * identifier to be compared character by character, not read. */
+.portal-who .backend {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--muted-2);
+  letter-spacing: -0.01em;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .portal-signout {
   margin-top: 14px;
   width: 100%;
@@ -872,20 +875,7 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
   width: 100%;
   text-align: center;
 }
-.auth-card .logo {
-  width: 56px;
-  height: 56px;
-  border-radius: 999px;
-  background: var(--green);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  margin: 0 auto 20px;
-  font-family: var(--font-display), serif;
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1;
-}
+.auth-card .logo { color: var(--green); margin: 0 0 18px; line-height: 0; }
 .auth-card .mark { font-size: 12.5px; color: var(--muted-2); letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; }
 .auth-card h1 { font-size: 29px; margin: 8px 0 10px; }
 .auth-card > p { color: var(--muted); margin: 0 0 28px; font-size: 15px; }
@@ -918,6 +908,162 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
   font-size: 14px;
 }
 
+/* ── CRM: views, finder, compose, timeline ───────────────────────────── */
+/* The view chips replace what would otherwise be a row of stat cards AND a filter: each one is a
+ * number you want to know and the click that acts on it. Pills, because every other selected thing
+ * in this product is a pill — the nav rows, the badges, the buttons. */
+.views { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+.views .view {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px 7px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-soft), var(--lift);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+  transition: box-shadow 120ms ease, background 120ms ease, color 120ms ease;
+}
+.views .view svg { color: var(--icon-faint); }
+.views .view .n {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: var(--wash);
+  border-radius: 999px;
+  padding: 0 7px;
+}
+.views .view:hover { background: var(--green-10); color: var(--dark-green); }
+.views .view:hover svg { color: var(--green); }
+.views .view.on { background: var(--green); color: #fff; box-shadow: var(--lift); font-weight: 600; }
+.views .view.on svg { color: #fff; }
+.views .view.on .n { background: #fff; color: var(--green-dark); } /* see the nav count above */
+
+.finder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface);
+  border-radius: 999px;
+  box-shadow: var(--lift);
+  padding: 6px 10px 6px 16px;
+  margin: 0 0 4px;
+}
+.finder > svg { color: var(--icon-faint); flex: 0 0 auto; }
+.finder input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  padding: 6px 0;
+}
+.finder input:focus-visible { outline: none; }
+.finder input::placeholder { color: var(--muted-2); }
+
+/* Accessible label with no visible one: the magnifier and the placeholder carry the meaning for
+ * sighted users, and a floating label above a pill would undo the shape. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The mail as it will actually be sent: monospace, because a stray double space or a missing line
+ * break in a cold mail is the kind of thing you only see in a fixed-width font. */
+.compose { display: flex; flex-direction: column; gap: 14px; }
+.compose .subject {
+  font-family: var(--font-display), serif;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.compose .draft {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  background: var(--page);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  padding: 16px 18px;
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+}
+.compose .to { font-size: 14px; color: var(--muted); }
+.compose .to strong { color: var(--ink); font-weight: 600; }
+
+/* A warning that must not be possible to miss: it is the difference between a cold mail and a cold
+ * mail to a förening that asked us to stop. Red ink, red rule, its own surface. */
+.stop {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: var(--danger-bg);
+  border-radius: var(--r);
+  box-shadow: inset 0 0 0 1px var(--danger-line);
+  padding: 16px 18px;
+  color: var(--danger-ink);
+  font-size: 14.5px;
+  margin: 0 0 4px;
+}
+.stop svg { flex: 0 0 auto; margin-top: 3px; }
+.stop strong { display: block; margin-bottom: 2px; }
+
+/* The timeline: one row per event, the dot carrying the kind. Not tiles — a history is a sequence,
+ * and forty floating cards read as forty separate things rather than one thread. */
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline li { display: flex; gap: 14px; padding: 0 0 18px; position: relative; }
+.timeline li:last-child { padding-bottom: 0; }
+.timeline li::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 34px;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-soft);
+}
+.timeline li:last-child::before { display: none; }
+.timeline .mark {
+  width: 31px;
+  height: 31px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  background: var(--green-10);
+  color: var(--green);
+  z-index: 1;
+}
+.timeline .mark.amber { background: var(--amber-bg); color: var(--amber-ink); }
+.timeline .mark.red { background: var(--danger-bg); color: var(--danger-ink); }
+.timeline .mark.grey { background: var(--wash); color: var(--muted); } /* --muted-2 here is 4.26:1 */
+.timeline .what { font-size: 15px; font-weight: 500; }
+.timeline .when { color: var(--muted-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.timeline .said {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  border-left: 2px solid var(--line-soft);
+  padding-left: 12px;
+  line-height: 1.6;
+}
+
 @media (max-width: 900px) {
   .portal-shell { flex-direction: column; }
   .portal-sidebar {
@@ -944,6 +1090,9 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
   .bubble { max-width: 86%; }
   .tile { flex-wrap: wrap; }
   .tile .rail { align-self: center; }
+  .views { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
+  .views .view { white-space: nowrap; }
+  .finder { border-radius: var(--r); padding: 8px 10px 8px 14px; flex-wrap: wrap; }
 
   /* CRM tiles: beat `.tile { flex-wrap: wrap }`; icon-only detail control. */
   .crm-tile {
