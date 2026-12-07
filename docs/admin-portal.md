@@ -168,7 +168,14 @@ signed out until they reloaded twice.
 
 ## Deploying it the first time
 
-1. **DNS** — `app.grannsam.nu` CNAME to Vercel; add the domain to this project.
+**Production was done on 2026-12-06** — `app.grannsam.nu` resolves, PR #18 is merged, and the
+first superadmin is set. The steps stay here because they are what the *next* backend needs, and
+because steps 5 and 6 are the two that `db push` will never do for you.
+
+1. **DNS — done.** `app.grannsam.nu` is a CNAME to Vercel, added to this project as a Production
+   domain. `grannsam.nu` is hosted at Hurricane Electric (`ns1.he.net`), not Vercel, so Vercel
+   cannot create the record itself — a human adds it there, and the target is per-project, so add
+   the domain in Vercel *first* and copy the target it shows.
 2. **Criipto — done (2026-12-04).** `https://app.grannsam.nu/auth/bankid/callback` and
    `http://localhost:3000/auth/bankid/callback` are registered on application
    `urn:my:application:identifier:875799`, via Idura. This was the one step that cannot be done from
@@ -179,6 +186,10 @@ signed out until they reloaded twice.
    `CRIIPTO_CLIENT_SECRET`** — the application is a public client (measured; see above). See
    `.env.example`. The Supabase and Criipto values are the same ones the app ships with, in the app
    repo's `eas.json` under `build.production.env` (prod) and `build.preview.env` (dev).
+   `NEXT_PUBLIC_*` values are **inlined at build time**, not read at runtime, and Vercel rebuilds on
+   a push to `main` — not on an env var change. So set them *before* the merge, and after editing
+   one later, redeploy by hand or the old value keeps being served.
+
 4. Point previews at the **dev** Supabase project (`tgsqizqccxzqktuadecb`) and production at prod
    (`yikpinfalzamshlcyxcs`).
 
@@ -198,7 +209,7 @@ signed out until they reloaded twice.
    needs `is_super_admin = true` — `/foreningar` and `/crm` answer 404 to everyone else, and nothing
    in the portal can grant the first one. Check it on prod before announcing the URL.
 
-6. **`/crm` needs its own data.** The `crm_*` tables arrive with the migrations, but the 37 imported
+6. **`/crm` needs its own data.** The `crm_*` tables arrive with the migrations, but the 36 imported
    föreningar are a seed file that `db push` does not apply (`supabase/seed/ursvik_crm_import.sql`,
    run-once — its contact inserts have no `on conflict`). And the seeded email template on prod will
    be the migration's original text, not whatever has since been edited on dev: migrations carry
@@ -249,7 +260,7 @@ buttons, never one — a single button that claimed to send *and* log would log 
 **Three independent reasons not to write to a förening**, all checked in one place
 (`outreachBlock` in `lib/portal/crm.ts`) because the one that gets forgotten is the one that mails a
 board who asked us to stop: `email_opt_out` (they asked), `do_not_market` (we decided — the first
-import flagged 14 of 37 this way) and having no contact whose `email_status` is `active`. When any
+import flagged 14 of 36 this way) and having no contact whose `email_status` is `active`. When any
 of them is true the compose section is replaced by the reason, in red, and `recordOutreach` refuses
 the write as well, so a stale tab cannot get around it.
 
@@ -286,19 +297,66 @@ makes that harder to see. An unrecognised placeholder is left standing as `{{wha
 the preview, and blocks "Markera som skickat" — a hole you can see gets fixed, a hole that renders
 as nothing ships a sentence with a gap in it to a real board.
 
-### Two migrations, and only one of them is merged
+### Where the 36 föreningar came from
 
-`/crm` reads `do_not_market`, `do_not_market_reason` and `verification_status`, which are NOT in
-PR #346. They come from `20261205004500_portal_crm_marketing_flags.sql` on the app repo's
-`feat/portal-crm-import` branch — applied to dev, **unmerged and with no PR**, alongside the seed
-that loaded the 37 Ursvik föreningar. The portal reads them anyway, because `do_not_market` is the
-flag that keeps 14 of those 37 from being mailed, and shipping a cold-outreach tool that ignores it
-is the one failure worth avoiding above all others here.
+`/crm` reads `do_not_market`, `do_not_market_reason` and `verification_status`, which are not in
+PR #346. They arrived with `20261205004500_portal_crm_marketing_flags.sql`. Both migrations are on
+the app repo's `main` and applied to dev and prod — `scripts/check-parity.sh` was clean on
+2026-12-06, 705 dev objects against 706 prod (+1 allowlisted).
 
-So the order is fixed: that branch has to merge and reach a backend before `/crm` is useful on it.
-Until then the page tells the truth rather than guessing — a `PGRST205` (no such table) or `42703`
-(no such column) renders a red banner naming both migrations, instead of a confident "Inget här just
-nu" over a schema that does not exist. Both codes were checked against dev, not assumed.
+The rows are not a migration. They are `supabase/seed/ursvik_crm_import.sql` in the app repo — 36
+`crm_accounts` and 34 `crm_contacts` — whose first line names its source:
+
+```sql
+-- Ursvik CRM import from ursvik-brf-2026-11-26.xlsx
+```
+
+**That xlsx is in neither repo.** It is not tracked in git and not on disk, so the generated SQL is
+the only surviving artifact and each row's `notes` column is the only record of where its org
+number, address and verdict came from. Those notes are detailed — SCB registered address, confirmed
+property address, `FtgStat`, the sources consulted (Allabrf, Hemnet, Hittabrf, OSM, the förening's
+own site) and an explicit `SCB_vs_sajt` verdict — and they grade their own confidence instead of
+papering over a gap: one row records `sajt ej nåbar … Kräver webbläsarkontroll`, another argues that
+Lusa's "Lilla Ursvik" area tag is wrong against the street addresses. But the spreadsheet was
+assembled from public web sources rather than a registry extract, and `verification_status` is that
+research's own grade: 31 `confirmed`, 1 `probable`, 4 `excluded`.
+
+The four `excluded` rows are name-collision false positives — föreningar on **Ursviksvägen** in
+central Sundbyberg, which is a street, not the Ursvik district. They were kept rather than deleted
+so the next import does not rediscover them, which is also why **"Alla" is not a prospect list.**
+"Att kontakta" is.
+
+`do_not_market` is true on 14 of the 36, and those 14 are exactly the 14 with nothing mailable:
+7 have no contact row at all, 7 have only `opted_out` addresses. No row is blocked and reachable,
+none reachable and blocked, so there is nothing to reconcile by hand. Five of the 14 carry
+`Markerad AnvandEjForUtskick i Ursvik-underlaget` — the spreadsheet had an explicit do-not-mail
+column and it was honoured.
+
+**The seed is only half idempotent.** All 36 account inserts carry
+`on conflict (org_number) … do update`, so a second run updates them. All 34 contact inserts have no
+`on conflict` at all, so a second run duplicates every address. `db push` does not apply it; it is
+run once per backend, by hand, from the app repo:
+
+```bash
+bash scripts/psql.sh prod -f supabase/seed/ursvik_crm_import.sql
+```
+
+### Still open on the CRM
+
+- **`get_advisors` has not run against the `crm_*` DDL.** The app repo's CLAUDE.md requires
+  `get_advisors(security)` and `(performance)` after any schema or RLS change. Parity is clean and
+  all four tables are superadmin-only through `auth_user_is_super_admin()`, but the advisor pass
+  itself is outstanding and needs a session with the Supabase MCP server connected.
+- **Prod's template is not dev's.** The hashes differ: prod carries the migration's original text,
+  dev's was edited during testing. Migrations carry schema, not rows, so `/crm/mallar` is the only
+  way to bring prod's wording up to date — and the body signs as Bernard by name, which is wrong the
+  moment somebody else sends from it.
+- **Nine föreningar have contacts but no primary.** `reachable()` falls back to the first `active`
+  address, so nothing breaks; but for a förening with both `styrelsen@` and a board member's
+  personal address, which one the draft picks is arbitrary until someone clicks "Gör primär".
+- **Bounces and opt-outs are hand-logged.** There is no delivery or bounce webhook, so the pipeline
+  knows only what an admin tells it. `crm_outreach_events.message_id` is the hook for the day a real
+  sender exists.
 
 ## How the pages are built
 
@@ -538,5 +596,5 @@ repo is the pattern to copy if this needs doing again.
   `crm_accounts.status` has no "customer" value to move to. The pipeline currently ends at
   *Intresserad*.
 - **Where the imports come from.** `crm_accounts.source` records it (`ursvik_xlsx_2026_11_26` for
-  the first 37, `portal_manual` for anything added here). Bulk imports stay migrations in the app
+  the first 36, `portal_manual` for anything added here). Bulk imports stay migrations in the app
   repo; the portal's add form is for one förening you found yourself.
