@@ -7,7 +7,7 @@ import { VERIFICATION, statusOf } from "@/lib/portal/crm";
 import { Alert } from "../Alert";
 import { Icon } from "../Icon";
 import { Empty, Section } from "../Section";
-import { createAccount } from "./actions";
+import { createAccount, sendFirstOutreach } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "CRM" };
@@ -196,10 +196,6 @@ export default async function CrmPage({
             personal ser den här sidan.
           </p>
         </div>
-        <Link className="btn secondary" href="/crm/mallar">
-          <Icon name="mail" size={16} />
-          Mallar
-        </Link>
       </div>
 
       <Alert searchParams={params} />
@@ -265,24 +261,48 @@ export default async function CrmPage({
         )}
       </form>
 
-      <Section icon={current.icon} title={current.label} count={rows.length} hint={current.hint}>
-        {rows.length === 0 ? (
-          <Empty icon={current.icon}>
-            {query ? `Inget svarar på "${query}" i det här urvalet.` : "Inget här just nu."}
-          </Empty>
-        ) : (
-          <ul className="stack">
-            {rows.map((account) => (
-              <AccountRow
-                key={account.id}
-                account={account}
-                contact={reachable(account.id)}
-                contacts={byAccount.get(account.id) ?? []}
-              />
-            ))}
-          </ul>
-        )}
-      </Section>
+      {view === "att-kontakta" && rows.length > 0 ? (
+        <form action={sendFirstOutreach}>
+          <Section icon={current.icon} title={current.label} count={rows.length} hint={current.hint}>
+            <ul className="stack">
+              {rows.map((account) => (
+                <AccountRow
+                  key={account.id}
+                  account={account}
+                  contact={reachable(account.id)}
+                  contacts={byAccount.get(account.id) ?? []}
+                  selectable
+                />
+              ))}
+            </ul>
+            <div className="btn-row">
+              <button type="submit" className="btn">
+                <Icon name="send" size={17} />
+                Skicka första utskicket till markerade
+              </button>
+            </div>
+          </Section>
+        </form>
+      ) : (
+        <Section icon={current.icon} title={current.label} count={rows.length} hint={current.hint}>
+          {rows.length === 0 ? (
+            <Empty icon={current.icon}>
+              {query ? `Inget svarar på "${query}" i det här urvalet.` : "Inget här just nu."}
+            </Empty>
+          ) : (
+            <ul className="stack">
+              {rows.map((account) => (
+                <AccountRow
+                  key={account.id}
+                  account={account}
+                  contact={reachable(account.id)}
+                  contacts={byAccount.get(account.id) ?? []}
+                />
+              ))}
+            </ul>
+          )}
+        </Section>
+      )}
 
       {accounts.length >= 1000 && (
         <p className="hint" style={{ marginTop: 14 }}>
@@ -360,10 +380,12 @@ function AccountRow({
   account,
   contact,
   contacts,
+  selectable = false,
 }: {
   account: Account;
   contact: { email: string } | null;
   contacts: { email: string; email_status: string }[];
+  selectable?: boolean;
 }) {
   const status = statusOf(account.status);
   const verification = VERIFICATION[account.verification_status ?? "confirmed"];
@@ -374,6 +396,12 @@ function AccountRow({
 
   return (
     <li className={`tile${accent}`}>
+      {selectable && contact && !stopped && (
+        <label className="pick">
+          <input type="checkbox" name="account" value={account.id} defaultChecked />
+          <span className="sr-only">Markera {account.name}</span>
+        </label>
+      )}
       <span className={`lead${stopped ? " grey" : ""}`} aria-hidden="true">
         <Icon name={stopped ? "ban" : "building"} size={20} />
       </span>

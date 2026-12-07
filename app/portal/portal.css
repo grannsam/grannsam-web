@@ -721,6 +721,20 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
   cursor: pointer;
 }
 .crm-tile-select.is-disabled { cursor: default; }
+.tile > label.pick {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  margin: 0;
+  cursor: pointer;
+}
+.tile > label.pick input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--green);
+  margin: 0;
+}
 .crm-check {
   flex: 0 0 auto;
   display: grid;

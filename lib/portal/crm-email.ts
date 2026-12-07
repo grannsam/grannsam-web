@@ -1,51 +1,42 @@
+/**
+ * The first-outreach mail. Subject, plain text and HTML live in this repo and change by commit.
+ * The CRM does not read them from `crm_email_templates`.
+ */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { CRM_REPLY_TO } from "./crm";
 import { SITE_URL } from "@/lib/site";
 
-function fill(template: string, values: Record<string, string | null | undefined>): string {
-  return template.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (whole, rawKey: string) => {
-    const value = values[rawKey.toLowerCase()];
-    return value == null || value === "" ? whole : value;
-  });
-}
+export const FIRST_OUTREACH_SUBJECT = "För ett starkare grannskap";
 
-/** HTML bodies owned by the portal, keyed by `crm_email_templates.slug`. */
-const HTML_BY_SLUG: Record<string, string> = {
-  "first-outreach-standard": "marketing-forening-sv.html",
-};
+export const FIRST_OUTREACH_TEXT = `För ett starkare grannskap
 
-const cache = new Map<string, string>();
+Grannsam samlar kommunikation, ärenden och dokument i en trygg och lättanvänd app för er förening.
+
+495 kr/månad för föreningen. Fritt för de boende.
+
+Svara på det här mejlet om ni vill veta mer. Vill ni inte bli kontaktade, svara med "avregistrera".`;
+
+const HTML_FILE = "marketing-forening-sv.html";
+let htmlCache: string | null = null;
 
 export function crmEmailAssetBase(): string {
   return `${SITE_URL}/email/marketing`;
 }
 
-export function loadCrmHtmlTemplate(slug: string): string | null {
-  const file = HTML_BY_SLUG[slug];
-  if (!file) return null;
-  const hit = cache.get(file);
-  if (hit) return hit;
-  const full = path.join(process.cwd(), "lib/portal/crm-email", file);
-  const html = readFileSync(full, "utf8");
-  cache.set(file, html);
-  return html;
+function fill(template: string, values: Record<string, string>): string {
+  return template.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (whole, rawKey: string) => {
+    const value = values[rawKey.toLowerCase()];
+    return value ? value : whole;
+  });
 }
 
-export function renderCrmEmailBody(opts: {
-  slug: string;
-  bodyTemplate: string;
-  values: Record<string, string | null | undefined>;
-}): { html: string | null; text: string } {
-  const values = {
-    ...opts.values,
+export function firstOutreachHtml(): string {
+  if (!htmlCache) {
+    htmlCache = readFileSync(path.join(process.cwd(), "lib/portal/crm-email", HTML_FILE), "utf8");
+  }
+  return fill(htmlCache, {
     asset_base: crmEmailAssetBase(),
-    unsubscribe_url:
-      opts.values.unsubscribe_url ??
-      `mailto:${opts.values.reply_to ?? "info@grannsam.nu"}?subject=${encodeURIComponent("Avregistrera från Grannsam")}`,
-  };
-
-  const htmlSource = loadCrmHtmlTemplate(opts.slug);
-  const html = htmlSource ? fill(htmlSource, values) : null;
-  const text = fill(opts.bodyTemplate, values);
-  return { html, text };
+    unsubscribe_url: `mailto:${CRM_REPLY_TO}?subject=${encodeURIComponent("Avregistrera från Grannsam")}`,
+  });
 }
