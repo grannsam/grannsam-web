@@ -12,6 +12,7 @@
  * are the reason to click.
  */
 import { requirePortalUser } from "@/lib/portal/session";
+import { backendNotice } from "@/lib/portal/backend";
 import { PORTAL_PATHS } from "@/lib/portal/config";
 import { portalSupabase } from "@/lib/portal/supabase";
 import { signStored } from "@/lib/portal/storage";
@@ -97,10 +98,12 @@ export default async function SignedInLayout({ children }: { children: React.Rea
 
   const avatars = await signStored("avatars", [user.avatarUrl]);
 
-  // "https://abcdef.supabase.co" → "abcdef". Null rather than a guess if it is not that shape.
-  const backend =
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.match(/^https?:\/\/([a-z0-9-]+)\.supabase\./i)?.[1] ??
-    null;
+  // Nothing on screen when production is pointed at production; a chip only when it is not.
+  // See lib/portal/backend.ts for why this says nothing rather than printing the project ref.
+  const notice = backendNotice(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.PORTAL_EXPECTED_SUPABASE_REF,
+  );
 
   return (
     <div className="portal-shell">
@@ -128,19 +131,16 @@ export default async function SignedInLayout({ children }: { children: React.Rea
               <div className="role">
                 {user.isSuperAdmin ? "Superadmin" : (user.communityName ?? "Föreningsadmin")}
               </div>
-              {/* Which database am I administering?
-                *
-                * Two environment variables are the ENTIRE difference between a dev portal and a
-                * production one — same code, same Criipto application, same BankID. A production
-                * deploy carrying dev's URL would sign staff in happily and show them the wrong
-                * förening's members, with nothing on screen to say so. So the project ref is on
-                * screen, for the people who know what it should say.
-                *
-                * Not hardcoded, and no verdict rendered: the ref is derived from the URL that is
-                * actually in use, because this repo deliberately contains no project refs (see
-                * docs/admin-portal.md). Superadmins only — a board member neither knows nor cares,
-                * and it is already in the client bundle either way, being a NEXT_PUBLIC_ value. */}
-              {user.isSuperAdmin && backend && <div className="backend">{backend}</div>}
+              {/* Which database am I administering? Only answered when the answer is a problem —
+                * a correct production portal says nothing here. Superadmins only: a board member
+                * cannot act on it, and the deployment it would be warning about is not theirs. */}
+              {user.isSuperAdmin && notice && (
+                <div className={`backend ${notice.tone}`} title={notice.detail}>
+                  <Icon name={notice.tone === "wrong" ? "cross" : "flag"} size={11} />
+                  <span>{notice.label}</span>
+                  {notice.tone === "wrong" && notice.ref && <code>{notice.ref}</code>}
+                </div>
+              )}
             </div>
           </div>
           <form action={PORTAL_PATHS.signOut} method="post">

@@ -53,6 +53,7 @@
   --danger-line: #f0b5b0;
   --amber-ink: #7a5600;
   --amber-bg: #fff6e0;
+  --amber-line: #e8d49a;    /* the hairline for --amber-bg, matching --danger-line's role */
 
   --r-sm: 10px;              /* the app's own borderRadius: 10 */
   --r: 14px;
@@ -161,14 +162,51 @@
 .portal-who .me > div { min-width: 0; }
 .portal-who .name { font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .portal-who .role { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The Supabase project this portal is pointed at, for superadmins. Monospace because it is an
- * identifier to be compared character by character, not read. */
+/* Shown only when the portal is NOT pointed where it should be, so this is a warning and is
+ * allowed to look like one. It used to be a grey monospace project ref on every deploy; that put an
+ * identifier only an engineer could use in front of staff who read it all day. Measured on their
+ * own backgrounds: --amber-ink on --amber-bg is 6.18:1, --danger-ink on --danger-bg is 6.50:1. */
 .portal-who .backend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  max-width: 100%;
+  min-width: 0;
+}
+.portal-who .backend > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.portal-who .backend svg {
+  flex: 0 0 auto;
+}
+.portal-who .backend.test {
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+  border: 1px solid var(--amber-line);
+}
+/* The wrong database is not a status, it is a stop sign: it keeps its own line and shows the ref,
+ * because the first question anyone will be asked is "which one is it on, then?". */
+.portal-who .backend.wrong {
+  flex-wrap: wrap;
+  border-radius: var(--r-sm);
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+  border: 1px solid var(--danger-line);
+}
+.portal-who .backend.wrong code {
+  flex: 0 0 100%;
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 10.5px;
-  color: var(--muted-2);
+  font-size: 10px;
+  font-weight: 500;
   letter-spacing: -0.01em;
-  margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
