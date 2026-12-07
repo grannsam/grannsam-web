@@ -8,6 +8,7 @@ import { Alert } from "../Alert";
 import { Icon } from "../Icon";
 import { Empty, Section } from "../Section";
 import { createAccount, sendFirstOutreach } from "./actions";
+import { CrmSelection } from "./CrmSelection";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "CRM" };
@@ -262,7 +263,7 @@ export default async function CrmPage({
       </form>
 
       {view === "att-kontakta" && rows.length > 0 ? (
-        <form action={sendFirstOutreach}>
+        <form id="crm-send" action={sendFirstOutreach}>
           <Section icon={current.icon} title={current.label} count={rows.length} hint={current.hint}>
             <ul className="stack">
               {rows.map((account) => (
@@ -276,6 +277,7 @@ export default async function CrmPage({
               ))}
             </ul>
             <div className="btn-row">
+              <CrmSelection />
               <button type="submit" className="btn">
                 <Icon name="send" size={17} />
                 Skicka första utskicket till markerade
