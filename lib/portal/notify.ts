@@ -79,6 +79,10 @@ const UNNAMED_ADMIN_SELF = "En administratör";
 /** Category icons, from the app's `categoryDisplayConfig`. */
 const ICON_ACTIVITIES = "clipboard";
 const ICON_ADMIN = "shield";
+const ICON_REPORTS = "flag";
+
+/** The app slices a chat message to 100 characters for the preview. Matched. */
+export const MESSAGE_PREVIEW_MAX = 100;
 
 type Row = {
   event_type: string;
@@ -354,4 +358,55 @@ export async function notifyMemberBanned(
   notice: MemberDecisionNotice,
 ): Promise<{ error: unknown | null }> {
   return insertRows(supabase, memberBannedRows(notice));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Report (ärende) chat
+// ---------------------------------------------------------------------------------------------
+
+export type ReportMessageNotice = {
+  /** The support chat the message landed in — `target_id`, and what the deep link points at. */
+  chatId: string;
+  /** The filer. The only recipient: this is an `individual` row with no fan-out. */
+  recipientId: string;
+  senderId: string;
+  senderName: string | null;
+  reportTitle: string | null;
+  /** The full message; truncated here the way the app truncates it. */
+  message: string;
+};
+
+export function reportMessageRow(notice: ReportMessageNotice): Row {
+  return row({
+    eventType: "new_report_message",
+    senderId: notice.senderId,
+    recipientId: notice.recipientId,
+    targetType: "individual",
+    // Both are set on this event: `recipient_id` is who hears about it, `target_id` is which chat
+    // it is about. The app passes `chatId` as target_id and lets recipient_id force the target type
+    // to individual — so a stored row carries both, and the consolidation cron reads target_id.
+    targetId: notice.chatId,
+    actionUrl: `/inbox/${notice.chatId}`,
+    data: {
+      senderName: name(notice.senderName, UNNAMED_SENDER),
+      messagePreview: notice.message.slice(0, MESSAGE_PREVIEW_MAX),
+      // `title` here is the REPORT's title, not a notification title. The app's key, kept.
+      title: notice.reportTitle ?? "",
+    },
+    icon: ICON_REPORTS,
+  });
+}
+
+/**
+ * Tells the filer about a message in their ärende.
+ *
+ * Dropped if they have turned the event off: an `individual` row has no fan-out, so nothing else
+ * would check. The app checks the same preference before inserting.
+ */
+export async function notifyReportMessage(
+  supabase: SupabaseClient,
+  notice: ReportMessageNotice,
+): Promise<{ error: unknown | null }> {
+  const wanted = await isEventEnabledForUser(supabase, notice.recipientId, "new_report_message");
+  return insertRows(supabase, wanted ? [reportMessageRow(notice)] : []);
 }

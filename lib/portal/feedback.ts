@@ -45,6 +45,14 @@ export const MESSAGES: Record<string, string> = {
   "arende-overtaget": "Du har tagit ärendet.",
   "arende-lost": "Ärendet markerades som löst.",
   "arende-avskrivet": "Ärendet avskrevs.",
+  // The status is written; the filer was not told. Named, because only the admin can decide to say
+  // it another way — in the ärendets chatt, by hand.
+  "arende-overtaget-utan-avisering":
+    "Du har tagit ärendet, men meddelandet till den som anmälde gick inte ut.",
+  "arende-lost-utan-avisering":
+    "Ärendet markerades som löst, men meddelandet till den som anmälde gick inte ut.",
+  "arende-avskrivet-utan-avisering":
+    "Ärendet avskrevs, men meddelandet till den som anmälde gick inte ut.",
   "arende-aterupptaget": "Ärendet öppnades igen.",
   "meddelande-skickat": "Meddelandet skickades.",
   "forening-skapad": "Föreningen skapades.",
