@@ -27,11 +27,20 @@ export const MESSAGES: Record<string, string> = {
     "Anslaget är nu fastnålat, men aviseringen till medlemmarna gick inte ut.",
   "anslag-losnalat": "Anslaget är inte längre fastnålat.",
   "medlem-godkand": "Medlemmen godkändes.",
+  // Decided, but nobody was told. A success, because the decision is written and is not safely
+  // repeatable — with the one thing that did not happen named, since the admin is the only one who
+  // can decide whether to say it another way. Same pattern as the anslag codes above.
+  "medlem-godkand-utan-avisering":
+    "Medlemmen godkändes, men aviseringen till medlemmen och styrelsen gick inte ut.",
   "medlem-nekad": "Medlemmen nekades.",
+  "medlem-nekad-utan-avisering":
+    "Medlemmen nekades, men aviseringen till styrelsen gick inte ut.",
   "medlem-aterstalld": "Medlemmens status återställdes.",
   "medlem-admin": "Medlemmen är nu administratör.",
   "medlem-ej-admin": "Medlemmen är inte längre administratör.",
   "medlem-avstangd": "Medlemmen stängdes av.",
+  "medlem-avstangd-utan-avisering":
+    "Medlemmen stängdes av, men aviseringen till styrelsen gick inte ut.",
   "medlem-aterupptagen": "Avstängningen togs bort.",
   "arende-overtaget": "Du har tagit ärendet.",
   "arende-lost": "Ärendet markerades som löst.",

@@ -1,51 +1,177 @@
 /**
  * Notifications the portal sends, shaped exactly like the app's.
  *
- * The app's AnnouncementManagement screen inserts a notification after creating an announcement;
- * the portal did not, so an anslag published from the portal reached nobody. Same förening, same
- * table, two different outcomes depending on which surface the admin happened to use — which is
- * the kind of difference nobody discovers until a board wonders why their notice went unread.
+ * The app's admin screens insert a notification after acting; the portal did not, so an admin who
+ * worked from the portal acted silently. Same förening, same table, two different outcomes
+ * depending on which surface the admin happened to use — which is the kind of difference nobody
+ * discovers until a board wonders why their notice went unread, or a new neighbour waits a week
+ * for an answer that was given on day one.
  *
- * ## How one row reaches a whole förening
+ * ## The one rule that decides whether a notification exists
  *
- * The portal inserts ONE row with `target_type: 'community_all'` and no recipient. The database
- * does the rest, and it is worth knowing that it does:
+ * A notification exists only if someone inserts into `notificationsv2`. Exactly ONE trigger on a
+ * source table does that: `trigger_notify_member_thread_message` on `messages`, from the app
+ * repo's 20261112190000, and it is scoped to the two member-thread chat kinds. Everything else
+ * that writes `notificationsv2` is a fan-out trigger ON `notificationsv2` itself. So for every
+ * other event the client is the only writer — and before this file, the portal was a client that
+ * did not write.
  *
- *   1. `trigger_v2_function_notifications_handle_target_community_all` fans the row out into one
- *      `individual` row per profile in `target_id`, excluding the sender, skipping anyone whose
- *      `notification_preferences` row for this event has `enabled = false`.
- *   2. `trigger_send_push_notification` fires on each of those individual rows and POSTs to the
- *      `send-push-notifications` edge function.
+ * ## How a row reaches more than one person
  *
- * So there is nothing to call and no function to invoke: insert the template row and push happens.
- * Writing the fan-out here instead would duplicate a trigger and race with it.
+ * The portal inserts ONE row and lets the database fan it out. `target_type` picks the audience:
  *
- * ## Why the shape is copied rather than derived
+ *   - `community_all`    -> one `individual` row per profile in the förening (`target_id`)
+ *   - `brf_admin_group`  -> one per admin of the förening
+ *   - `individual`       -> `recipient_id`, no fan-out
  *
- * Every field below was read off real app-created rows in production, not inferred from the app's
- * TypeScript. Two places where that mattered:
+ * Each fan-out trigger excludes the sender and skips anyone whose `notification_preferences` row
+ * for the event has `enabled = false`. `trigger_send_push_notification` then fires on each
+ * individual row and POSTs to the `send-push-notifications` edge function. So there is nothing to
+ * call and no function to invoke: insert the row and push happens. Writing the fan-out here would
+ * duplicate a trigger and race with it.
+ *
+ * An `individual` row is the exception that needs work on this side: nothing fans it out, so
+ * nothing checks the recipient's preferences either. `isEventEnabledForUser` below is that check,
+ * mirroring NotificationService's own, because the app does it client-side for exactly these rows.
+ *
+ * ## Why every shape is copied rather than derived
+ *
+ * Every field below was read off real app-created rows, not inferred from the app's TypeScript.
+ * Three places where that mattered:
  *
  *   - `announcementId` is a **number** in `action_data`. The app's own type annotation says
  *     `string`, but the value comes from a bigint column and lands as a number. The stored rows
  *     say `12`, not `"12"`.
  *   - `title` and `body` are empty strings, not null. The columns are NOT NULL, and localized copy
  *     is rendered at read and push time from `event_type` + `action_data`.
+ *   - `icon` is per CATEGORY, not per event: `getNotificationIcon` looks the event's template up
+ *     and returns its category's icon. Announcements are category ACTIVITIES, hence `clipboard`
+ *     rather than anything announcement-shaped; the member decisions are ADMIN, hence `shield`.
  *
- * `body` for this event is `Admin {{userName}} tillkännagav: "{{announcementPreview}}"`, so both
- * keys must be present and non-empty or a member receives a push with a raw `{{placeholder}}` in
- * it. That has happened twice in this product's history, which is why
- * `tests/notifications/notificationCopy.test.ts` exists in the app repo.
+ * Every row's copy is rendered from `action_data`, so a key that is missing or empty reaches a
+ * member as a raw `{{placeholder}}`. That has happened twice in this product's history, which is
+ * why `tests/notifications/notificationCopy.test.ts` exists in the app repo, and why every name
+ * below has a non-empty fallback.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-
-/** The app truncates to 20 characters and appends an ellipsis. Matched exactly. */
-export const ANNOUNCEMENT_PREVIEW_MAX = 20;
 
 /** 30 days, as `expires_in_hours` defaults to in the app's NotificationService. */
 const EXPIRY_HOURS = 720;
 
-/** Fallback sender name, as the app's `fullName || 'Admin'`. Never an empty `{{userName}}`. */
+/** The app truncates to 20 characters and appends an ellipsis. Matched exactly. */
+export const ANNOUNCEMENT_PREVIEW_MAX = 20;
+
+/**
+ * Fallbacks for a name the database does not have, taken from the app's Swedish locale:
+ * `common.unknownUser`, `common.anAdmin`, `common.anAdministrator`.
+ *
+ * The app renders these in the SENDER's language and stores the result, so a member reading in
+ * English already sees "En admin" when a Swedish admin approved them. That is a pre-existing wart
+ * in the data model, not something the portal gets to fix by picking differently — the portal is
+ * Swedish-only, so using the Swedish strings is exactly what a Swedish admin's app would store.
+ */
 const UNNAMED_SENDER = "Admin";
+const UNKNOWN_MEMBER = "Okänd användare";
+const UNNAMED_ADMIN = "En admin";
+/** The app uses the longer form for the member's own copy. Matched. */
+const UNNAMED_ADMIN_SELF = "En administratör";
+
+/** Category icons, from the app's `categoryDisplayConfig`. */
+const ICON_ACTIVITIES = "clipboard";
+const ICON_ADMIN = "shield";
+
+type Row = {
+  event_type: string;
+  title: string;
+  body: string;
+  sender_id: string;
+  recipient_id: string | null;
+  target_type: string;
+  target_id: string | null;
+  action_url: string | null;
+  action_data: Record<string, unknown>;
+  icon: string;
+  image_url: null;
+  expires_at: string;
+};
+
+/**
+ * The parts every row shares. Written as one helper so a future event cannot quietly forget
+ * `title: ""` or the expiry and still typecheck.
+ */
+function row(parts: {
+  eventType: string;
+  senderId: string;
+  recipientId?: string | null;
+  targetType: string;
+  targetId?: string | null;
+  actionUrl?: string | null;
+  data: Record<string, unknown>;
+  icon: string;
+}): Row {
+  return {
+    event_type: parts.eventType,
+    // NOT NULL columns. Copy is rendered from event_type + action_data at read and push time.
+    title: "",
+    body: "",
+    sender_id: parts.senderId,
+    recipient_id: parts.recipientId ?? null,
+    target_type: parts.targetType,
+    target_id: parts.targetId ?? null,
+    action_url: parts.actionUrl ?? null,
+    action_data: parts.data,
+    icon: parts.icon,
+    image_url: null,
+    expires_at: new Date(Date.now() + EXPIRY_HOURS * 3600 * 1000).toISOString(),
+  };
+}
+
+function name(value: string | null | undefined, fallback: string): string {
+  return value?.trim() || fallback;
+}
+
+/**
+ * Whether an event is enabled for one person, mirroring
+ * `NotificationService.isEventEnabledForUser`, fallbacks included: no row means enabled, and a
+ * failed lookup means enabled. Erring towards sending is deliberate — a notification someone did
+ * not want is a smaller harm than silently dropping the one telling them they have been let into
+ * their förening.
+ *
+ * Only needed for `individual` rows. The fan-out triggers do this themselves for the group targets.
+ */
+async function isEventEnabledForUser(
+  supabase: SupabaseClient,
+  profileId: string,
+  eventType: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("notification_preferences")
+    .select("enabled")
+    .eq("profile_id", profileId)
+    .eq("event_type", eventType)
+    .maybeSingle();
+
+  if (error) {
+    console.error(`[portal] could not read ${eventType} preference for ${profileId}:`, error);
+    return true;
+  }
+  if (!data) return true;
+  return (data as { enabled: boolean | null }).enabled !== false;
+}
+
+/** Inserts rows and reports the first failure. No `.select()`: see `notifyNewAnnouncement`. */
+async function insertRows(
+  supabase: SupabaseClient,
+  rows: Row[],
+): Promise<{ error: unknown | null }> {
+  if (rows.length === 0) return { error: null };
+  const { error } = await supabase.from("notificationsv2").insert(rows);
+  return { error: error ?? null };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Announcements
+// ---------------------------------------------------------------------------------------------
 
 /**
  * `content.substring(0, 20) + (content.length > 20 ? '...' : '')` — three periods, not an ellipsis
@@ -71,26 +197,20 @@ export type NewAnnouncementNotice = {
  * without a database.
  */
 export function newAnnouncementRow(notice: NewAnnouncementNotice) {
-  return {
-    event_type: "new_announcement" as const,
-    // NOT NULL columns. Copy is rendered from event_type + action_data at read and push time.
-    title: "",
-    body: "",
-    sender_id: notice.senderId,
-    recipient_id: null,
-    target_type: "community_all" as const,
-    target_id: notice.communityId,
-    action_url: `/announcements/${notice.announcementId}`,
-    action_data: {
-      userName: notice.senderName?.trim() || UNNAMED_SENDER,
+  return row({
+    eventType: "new_announcement",
+    senderId: notice.senderId,
+    targetType: "community_all",
+    targetId: notice.communityId,
+    actionUrl: `/announcements/${notice.announcementId}`,
+    data: {
+      userName: name(notice.senderName, UNNAMED_SENDER),
       announcementPreview: announcementPreview(notice.content),
       // A number, matching the stored rows. See the header.
       announcementId: notice.announcementId,
     },
-    icon: "clipboard",
-    image_url: null,
-    expires_at: new Date(Date.now() + EXPIRY_HOURS * 3600 * 1000).toISOString(),
-  };
+    icon: ICON_ACTIVITIES,
+  });
 }
 
 /**
@@ -104,6 +224,134 @@ export async function notifyNewAnnouncement(
   supabase: SupabaseClient,
   notice: NewAnnouncementNotice,
 ): Promise<{ error: unknown | null }> {
-  const { error } = await supabase.from("notificationsv2").insert(newAnnouncementRow(notice));
-  return { error: error ?? null };
+  return insertRows(supabase, [newAnnouncementRow(notice)]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Member decisions
+// ---------------------------------------------------------------------------------------------
+
+export type MemberDecisionNotice = {
+  /** The profile being decided about. */
+  memberId: string;
+  memberName: string | null;
+  /**
+   * The förening the decision belongs to — `brf_admin_group` fans out over this. Read off the
+   * MEMBER's profile, not the acting admin's: for a förening admin the two are the same, and for a
+   * super admin acting across föreningar the member's own is the correct audience. The app reads it
+   * from the admin's user context, which is only right because the app has no cross-förening admin.
+   *
+   * Nullable because the column is. A profile in the approval queue always has one, so this is a
+   * guard rather than a case — but a `brf_admin_group` row with a null `target_id` would fan out to
+   * nobody, which is a notification that silently does not exist. Better to know which rows were
+   * skipped and say so.
+   */
+  communityId: string | null;
+  /** The acting admin. */
+  senderId: string;
+  senderName: string | null;
+};
+
+/** The app's deep link for all three board-facing decisions. */
+function memberActionUrl(memberId: string): string {
+  return `/admin/membermanagement/${memberId}`;
+}
+
+/**
+ * Approving someone writes TWO rows, and that is not redundancy.
+ *
+ * `user_approval` is the board's audit line — "X was approved by Y" — so the other admins see that
+ * the queue moved and who moved it. `user_approved_self` is the only one the new neighbour
+ * receives, and it is the one that matters: before this, approving from the portal let someone into
+ * their förening without telling them.
+ *
+ * The app sends both from MemberManagement and MemberDetail, in this order.
+ *
+ * With no `communityId` only the member's own row is built: see the field's comment.
+ */
+export function memberApprovedRows(notice: MemberDecisionNotice): Row[] {
+  const board = notice.communityId
+    ? [boardDecisionRow("user_approval", notice, notice.communityId)]
+    : [];
+  return [
+    ...board,
+    row({
+      eventType: "user_approved_self",
+      senderId: notice.senderId,
+      recipientId: notice.memberId,
+      targetType: "individual",
+      // The app passes no actionUrl for this one, so the stored rows have action_url null. Tapping
+      // the notification opens the app, which is where an approved member wants to be anyway.
+      data: { adminName: name(notice.senderName, UNNAMED_ADMIN_SELF) },
+      icon: ICON_ADMIN,
+    }),
+  ];
+}
+
+/** The three board-facing decisions differ only in `event_type`. */
+function boardDecisionRow(
+  eventType: "user_approval" | "user_denied" | "user_banned",
+  notice: MemberDecisionNotice,
+  communityId: string,
+): Row {
+  return row({
+    eventType,
+    senderId: notice.senderId,
+    targetType: "brf_admin_group",
+    targetId: communityId,
+    actionUrl: memberActionUrl(notice.memberId),
+    data: {
+      userName: name(notice.memberName, UNKNOWN_MEMBER),
+      adminName: name(notice.senderName, UNNAMED_ADMIN),
+    },
+    icon: ICON_ADMIN,
+  });
+}
+
+export function memberDeniedRows(notice: MemberDecisionNotice): Row[] {
+  return notice.communityId ? [boardDecisionRow("user_denied", notice, notice.communityId)] : [];
+}
+
+export function memberBannedRows(notice: MemberDecisionNotice): Row[] {
+  return notice.communityId ? [boardDecisionRow("user_banned", notice, notice.communityId)] : [];
+}
+
+/**
+ * Tells the board, and the new neighbour, that a member was approved.
+ *
+ * The member's own row is dropped if they have turned the event off — the app checks the same
+ * preference before inserting, and this is an `individual` row, so no trigger would check it later.
+ * The board's row still goes out: the fan-out honours each admin's preference individually.
+ */
+export async function notifyMemberApproved(
+  supabase: SupabaseClient,
+  notice: MemberDecisionNotice,
+): Promise<{ error: unknown | null }> {
+  const wanted = await isEventEnabledForUser(supabase, notice.memberId, "user_approved_self");
+  const rows = memberApprovedRows(notice).filter(
+    (r) => wanted || r.event_type !== "user_approved_self",
+  );
+  return insertRows(supabase, rows);
+}
+
+/**
+ * Tells the board a membership request was turned down.
+ *
+ * Only the board. The app does not tell the person they were denied, and the portal must not
+ * invent that: a rejection delivered as a push, with no context and nobody to reply to, is a
+ * product decision rather than a missing insert.
+ */
+export async function notifyMemberDenied(
+  supabase: SupabaseClient,
+  notice: MemberDecisionNotice,
+): Promise<{ error: unknown | null }> {
+  return insertRows(supabase, memberDeniedRows(notice));
+}
+
+/** Tells the board a member was suspended. Board only, for the same reason as a denial. */
+export async function notifyMemberBanned(
+  supabase: SupabaseClient,
+  notice: MemberDecisionNotice,
+): Promise<{ error: unknown | null }> {
+  return insertRows(supabase, memberBannedRows(notice));
 }
