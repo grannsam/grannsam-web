@@ -16,21 +16,25 @@ export function Section({
   icon,
   title,
   count,
+  countLabel,
   hint,
   children,
 }: {
   icon: string;
   title: string;
   count?: number;
+  /** Replaces the numeric pill. Used when a search is showing "1 av 23" rather than a bare total. */
+  countLabel?: string;
   hint?: string;
   children: ReactNode;
 }) {
+  const pill = countLabel ?? (count !== undefined && count > 0 ? String(count) : null);
   return (
     <section className="section">
       <h2>
         <Icon name={icon} size={18} />
         {title}
-        {count !== undefined && count > 0 && <span className="n">{count}</span>}
+        {pill && <span className="n">{pill}</span>}
         <span className="rule" aria-hidden="true" />
       </h2>
       {hint && <p className="hint">{hint}</p>}

@@ -994,6 +994,10 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
 .views .view.on { background: var(--green); color: #fff; box-shadow: var(--lift); font-weight: 600; }
 .views .view.on svg { color: #fff; }
 .views .view.on .n { background: #fff; color: var(--green-dark); } /* see the nav count above */
+/* An empty queue is still a place you can open. It just should not weigh as much as one with work. */
+.views .view.quiet { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.views .view.quiet svg { color: var(--icon-faint); }
+.views .view.quiet:hover { color: var(--dark-green); background: var(--green-10); }
 
 .finder {
   display: flex;
@@ -1016,8 +1020,66 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
   border: 0;
   padding: 6px 0;
 }
+.finder:focus-within { box-shadow: 0 0 0 1.5px var(--green), 0 0 0 5px var(--green-10); }
 .finder input:focus-visible { outline: none; }
 .finder input::placeholder { color: var(--muted-2); }
+
+/* The send controls sit above the rows, because twenty-three cards used to push the only action
+ * below the fold. The count is the thing the button used to leave unsaid. */
+.crm-sendbar {
+  position: sticky;
+  top: 12px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px 10px 16px;
+  background: var(--surface);
+  border-radius: var(--r);
+  box-shadow: var(--lift);
+}
+.crm-sendbar .marked {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 7.5rem;
+}
+.crm-sendbar .btn[type="submit"] { margin-left: auto; }
+
+/* The card is the link. The checkbox stays outside it, so marking a förening does not open it. */
+.crm-row {
+  padding: 0;
+  gap: 0;
+  transition: box-shadow 140ms ease, transform 140ms ease;
+}
+.crm-row:hover { box-shadow: var(--lift-hover); transform: translateY(-1px); }
+.crm-row:hover .chev { color: var(--green); transform: translateX(2px); }
+.crm-row:hover .crm-name {
+  text-decoration: underline;
+  text-decoration-color: var(--green-20);
+  text-underline-offset: 3px;
+}
+.crm-row.is-selected::before { background: var(--green); }
+.crm-row-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 14px 18px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: inherit;
+}
+.crm-row:has(.pick) .crm-row-link { padding-left: 4px; }
+.crm-row > .pick { margin-left: 6px; }
+.crm-row-link:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+.tile .rail.only-chev { align-self: center; padding-top: 0; justify-content: center; }
 
 /* Accessible label with no visible one: the magnifier and the placeholder carry the meaning for
  * sighted users, and a floating label above a pill would undo the shape. */
@@ -1145,6 +1207,11 @@ a.tile:hover .chev { color: var(--green); transform: translateX(2px); }
   .views { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
   .views .view { white-space: nowrap; }
   .finder { border-radius: var(--r); padding: 8px 10px 8px 14px; flex-wrap: wrap; }
+
+  .crm-row { flex-wrap: nowrap; }
+  .crm-sendbar { top: 8px; padding: 10px; }
+  .crm-sendbar .marked { min-width: 0; }
+  .crm-sendbar .btn[type="submit"] { flex: 1 1 100%; margin-left: 0; }
 
   /* CRM tiles: beat `.tile { flex-wrap: wrap }`; icon-only detail control. */
   .crm-tile {

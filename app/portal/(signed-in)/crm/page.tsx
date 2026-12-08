@@ -8,8 +8,7 @@ import { Alert } from "../Alert";
 import { Icon } from "../Icon";
 import { Empty, Section } from "../Section";
 import { createAccount, sendFirstOutreach } from "./actions";
-import { CrmSelection } from "./CrmSelection";
-import { PendingSubmit } from "./PendingSubmit";
+import { CrmSendBar } from "./CrmSelection";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "CRM" };
@@ -187,6 +186,15 @@ export default async function CrmPage({
 
   const current = VIEWS.find((v) => v.key === view)!;
   const href = (key: ViewKey) => `/crm?vy=${key}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
+  // The chip count is the whole queue. A search narrows the list, so the heading has to say both
+  // numbers — "1" next to a chip that says "23" otherwise reads as a broken count.
+  const hitCount = query
+    ? rows.length === 1
+      ? `1 träff på "${query}"`
+      : `${rows.length} träffar på "${query}"`
+    : null;
+  const listHint = hitCount ? `${hitCount}. ${current.hint}` : current.hint;
+  const listCount = hitCount ? `${rows.length} av ${counts[view]}` : undefined;
 
   return (
     <>
@@ -229,7 +237,7 @@ export default async function CrmPage({
           <Link
             key={v.key}
             href={href(v.key)}
-            className={`view${v.key === view ? " on" : ""}`}
+            className={`view${v.key === view ? " on" : ""}${counts[v.key] === 0 && v.key !== view ? " quiet" : ""}`}
             aria-current={v.key === view ? "page" : undefined}
           >
             <Icon name={v.icon} size={15} />
@@ -265,7 +273,14 @@ export default async function CrmPage({
 
       {view === "att-kontakta" && rows.length > 0 ? (
         <form id="crm-send" action={sendFirstOutreach}>
-          <Section icon={current.icon} title={current.label} count={rows.length} hint={current.hint}>
+          <Section
+            icon={current.icon}
+            title={current.label}
+            count={rows.length}
+            countLabel={listCount}
+            hint={listHint}
+          >
+            <CrmSendBar total={rows.length} />
             <ul className="stack">
               {rows.map((account) => (
                 <AccountRow
@@ -274,19 +289,14 @@ export default async function CrmPage({
                   contact={reachable(account.id)}
                   contacts={byAccount.get(account.id) ?? []}
                   selectable
+                  showStatus={false}
                 />
               ))}
             </ul>
-            <div className="btn-row">
-              <CrmSelection />
-              <PendingSubmit pendingLabel="Skickar…" icon="send">
-                Skicka första utskicket till markerade
-              </PendingSubmit>
-            </div>
           </Section>
         </form>
       ) : (
-        <Section icon={current.icon} title={current.label} count={rows.length} hint={current.hint}>
+        <Section icon={current.icon} title={current.label} count={rows.length} countLabel={listCount} hint={listHint}>
           {rows.length === 0 ? (
             <Empty icon={current.icon}>
               {query ? `Inget svarar på "${query}" i det här urvalet.` : "Inget här just nu."}
@@ -299,6 +309,7 @@ export default async function CrmPage({
                   account={account}
                   contact={reachable(account.id)}
                   contacts={byAccount.get(account.id) ?? []}
+                  showStatus={view !== "kontaktade"}
                 />
               ))}
             </ul>
@@ -383,93 +394,98 @@ function AccountRow({
   contact,
   contacts,
   selectable = false,
+  showStatus = true,
 }: {
   account: Account;
   contact: { email: string } | null;
   contacts: { email: string; email_status: string }[];
   selectable?: boolean;
+  /** False when every row in the view shares one status, so the badge would only repeat the heading. */
+  showStatus?: boolean;
 }) {
   const status = statusOf(account.status);
   const verification = VERIFICATION[account.verification_status ?? "confirmed"];
   const stopped = Boolean(account.do_not_market) || Boolean(account.email_opt_out);
+  const canSelect = selectable && contact && !stopped;
   // Only rows that are not ordinary get an edge mark: green when someone is interested, amber when
-  // a reply is waiting, grey-by-absence for the other eighty.
+  // a reply is waiting. A selected outreach row uses the same tick, via `.is-selected`.
   const accent = account.status === "interested" ? " accent-green" : status.needsYou ? " accent-amber" : "";
+  const when = account.last_reply_at
+    ? formatWhen(account.last_reply_at)
+    : account.last_outreach_at
+      ? formatWhen(account.last_outreach_at)
+      : null;
 
   return (
-    <li className={`tile${accent}`}>
-      {selectable && contact && !stopped && (
+    <li className={`tile crm-row${accent}${canSelect ? " is-selected" : ""}`}>
+      {canSelect && (
         <label className="pick">
           <input type="checkbox" name="account" value={account.id} defaultChecked />
           <span className="sr-only">Markera {account.name}</span>
         </label>
       )}
-      <span className={`lead${stopped ? " grey" : ""}`} aria-hidden="true">
-        <Icon name={stopped ? "ban" : "building"} size={20} />
-      </span>
-      <div className="grow">
-        <div className="title">
-          <Link href={`/crm/${account.id}`}>{account.name}</Link>
-          <span className={`badge ${status.tone}`}>{status.label}</span>
-          {account.do_not_market && (
-            <span className="badge red" title={account.do_not_market_reason ?? undefined}>
-              <Icon name="ban" />
-              Ej utskick
-            </span>
-          )}
-          {account.email_opt_out && (
-            <span className="badge red">
-              <Icon name="ban" />
-              Avregistrerad
-            </span>
-          )}
-          {verification && account.verification_status !== "confirmed" && (
-            <span className={`badge ${verification.tone}`}>{verification.label}</span>
-          )}
-        </div>
-        <div className="sub clamp">
-          {contact?.email ??
-            (contacts.length > 0
-              ? `${contacts[0].email} — ingen aktiv adress`
-              : "Ingen e-postadress")}
-        </div>
-        <div className="meta">
-          {account.city && (
-            <>
-              <Icon name="map-pin" size={14} />
-              {account.city}
-              <span className="dot" aria-hidden="true">
-                ·
-              </span>
-            </>
-          )}
-          {account.org_number ?? "org.nr saknas"}
-          <span className="dot" aria-hidden="true">
-            ·
-          </span>
-          {(account.outreach_count ?? 0) === 0
-            ? "inget utskick"
-            : `${account.outreach_count} utskick`}
-          {account.last_reply_outcome && (
-            <>
-              <span className="dot" aria-hidden="true">
-                ·
-              </span>
-              {preview(account.last_reply_outcome, 20)}
-            </>
-          )}
-        </div>
-      </div>
-      <div className="rail">
-        <span className="when">
-          {account.last_reply_at
-            ? formatWhen(account.last_reply_at)
-            : account.last_outreach_at
-              ? formatWhen(account.last_outreach_at)
-              : "—"}
+      <Link href={`/crm/${account.id}`} className="crm-row-link">
+        <span className={`lead${stopped ? " grey" : ""}`} aria-hidden="true">
+          <Icon name={stopped ? "ban" : "building"} size={20} />
         </span>
-        <Icon name="chevron" size={18} className="chev" />
-      </div>
+        <div className="grow">
+          <div className="title">
+            <span className="crm-name">{account.name}</span>
+            {showStatus && <span className={`badge ${status.tone}`}>{status.label}</span>}
+            {account.do_not_market && (
+              <span className="badge red" title={account.do_not_market_reason ?? undefined}>
+                <Icon name="ban" />
+                Ej utskick
+              </span>
+            )}
+            {account.email_opt_out && (
+              <span className="badge red">
+                <Icon name="ban" />
+                Avregistrerad
+              </span>
+            )}
+            {verification && account.verification_status !== "confirmed" && (
+              <span className={`badge ${verification.tone}`}>{verification.label}</span>
+            )}
+          </div>
+          <div className="sub clamp">
+            {contact?.email ??
+              (contacts.length > 0
+                ? `${contacts[0].email} — ingen aktiv adress`
+                : "Ingen e-postadress")}
+          </div>
+          <div className="meta">
+            {account.city && (
+              <>
+                <Icon name="map-pin" size={14} />
+                {account.city}
+                <span className="dot" aria-hidden="true">
+                  ·
+                </span>
+              </>
+            )}
+            {account.org_number ?? "org.nr saknas"}
+            <span className="dot" aria-hidden="true">
+              ·
+            </span>
+            {(account.outreach_count ?? 0) === 0
+              ? "inget utskick"
+              : `${account.outreach_count} utskick`}
+            {account.last_reply_outcome && (
+              <>
+                <span className="dot" aria-hidden="true">
+                  ·
+                </span>
+                {preview(account.last_reply_outcome, 20)}
+              </>
+            )}
+          </div>
+        </div>
+        <div className={`rail${when ? "" : " only-chev"}`}>
+          {when && <span className="when">{when}</span>}
+          <Icon name="chevron" size={18} className="chev" />
+        </div>
+      </Link>
     </li>
   );
 }
