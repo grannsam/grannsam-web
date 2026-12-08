@@ -410,3 +410,98 @@ export async function notifyReportMessage(
   const wanted = await isEventEnabledForUser(supabase, notice.recipientId, "new_report_message");
   return insertRows(supabase, wanted ? [reportMessageRow(notice)] : []);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Chat threads the database does not cover
+// ---------------------------------------------------------------------------------------------
+
+export type AdminGroupChatNotice = {
+  /** The board whose room this is. `brf_admin_group` fans out over it. */
+  communityId: string;
+  chatId: string;
+  senderId: string;
+  senderName: string | null;
+  message: string;
+};
+
+export function adminGroupChatRow(notice: AdminGroupChatNotice): Row {
+  return row({
+    eventType: "admin_group_chat",
+    senderId: notice.senderId,
+    targetType: "brf_admin_group",
+    targetId: notice.communityId,
+    actionUrl: `/inbox/${notice.chatId}`,
+    data: {
+      senderName: name(notice.senderName, UNNAMED_SENDER),
+      messagePreview: notice.message.slice(0, MESSAGE_PREVIEW_MAX),
+    },
+    icon: ICON_ADMIN,
+  });
+}
+
+/** Tells the board about a message in their own room. Fan-out honours each admin's preference. */
+export async function notifyAdminGroupChat(
+  supabase: SupabaseClient,
+  notice: AdminGroupChatNotice,
+): Promise<{ error: unknown | null }> {
+  return insertRows(supabase, [adminGroupChatRow(notice)]);
+}
+
+export type ActivityMessageNotice = {
+  engagementId: string;
+  activityTitle: string | null;
+  senderId: string;
+  senderName: string | null;
+  message: string;
+};
+
+function activityMessageRow(
+  eventType: "new_activity_message_owner" | "new_activity_message_participants",
+  notice: ActivityMessageNotice,
+  recipientId: string | null,
+): Row {
+  return row({
+    eventType,
+    senderId: notice.senderId,
+    recipientId,
+    targetType: recipientId ? "individual" : "engagement_participants",
+    targetId: notice.engagementId,
+    actionUrl: `/engagements/${notice.engagementId}/chat`,
+    data: {
+      activityTitle: notice.activityTitle ?? "",
+      senderName: name(notice.senderName, UNNAMED_SENDER),
+      messagePreview: notice.message.slice(0, MESSAGE_PREVIEW_MAX),
+    },
+    icon: ICON_ACTIVITIES,
+  });
+}
+
+/**
+ * Tells the activity's owner directly. The caller decides whether to send at all — the app skips
+ * it when the owner is the sender or is looking at the chat.
+ */
+export async function notifyActivityMessageOwner(
+  supabase: SupabaseClient,
+  notice: ActivityMessageNotice,
+  ownerId: string,
+): Promise<{ error: unknown | null }> {
+  const wanted = await isEventEnabledForUser(supabase, ownerId, "new_activity_message_owner");
+  return insertRows(
+    supabase,
+    wanted ? [activityMessageRow("new_activity_message_owner", notice, ownerId)] : [],
+  );
+}
+
+/**
+ * Tells everyone taking part. One row; the fan-out picks the participants, skips the sender and —
+ * unlike the owner row above — skips anyone currently looking at the chat, which is why there is no
+ * viewer check on this side.
+ */
+export async function notifyActivityMessageParticipants(
+  supabase: SupabaseClient,
+  notice: ActivityMessageNotice,
+): Promise<{ error: unknown | null }> {
+  return insertRows(supabase, [
+    activityMessageRow("new_activity_message_participants", notice, null),
+  ]);
+}
