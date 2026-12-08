@@ -3,12 +3,13 @@
 /**
  * Chat mutations: send a message, and mark a chat read.
  *
- * `sendMessage` mirrors the app's chatService.sendMessage exactly, including the second write that
- * updates `chats.last_message*`. THAT SECOND WRITE IS NOT OPTIONAL and no trigger does it: the
- * inbox in both surfaces sorts and previews from those columns, so a message sent from the portal
- * without them would arrive in the thread and yet leave the chat list showing the previous message
- * at its old position. It is also non-fatal, exactly as in the app — the message is already sent,
- * and failing the whole action would tell the admin to send it again.
+ * The two writes a message needs now live in `lib/portal/chat-write.ts`, because the ärende
+ * lifecycle sends messages too and a second copy would be free to forget the second write.
+ *
+ * Who hears about the message lives in `lib/portal/chat-notify.ts`, and it depends on the kind of
+ * chat: two of the five are written by a database trigger and were covered from the day portal
+ * chat shipped, while the other three were written only by the app's client — so sending in an
+ * ärende, the board's room or an activity from the portal reached nobody at all.
  *
  * What the portal deliberately does NOT do: send images or files. `messages_insert` allows
  * `message_type in ('text','image','file')`, but an image needs an upload to the private
@@ -20,9 +21,10 @@ import { requirePortalUser } from "@/lib/portal/session";
 import { portalSupabase } from "@/lib/portal/supabase";
 import { failWith, succeed } from "@/lib/portal/feedback";
 import { markChatRead } from "@/lib/portal/chat-read";
+import { CHAT_MESSAGE_MAX, insertChatMessage } from "@/lib/portal/chat-write";
+import { notifyChatMessage } from "@/lib/portal/chat-notify";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_LENGTH = 4000;
 
 function text(form: FormData, key: string): string {
   const value = form.get(key);
@@ -37,17 +39,23 @@ export async function sendChatMessage(form: FormData) {
 
   if (!UUID.test(chatId)) return failWith("/chattar", "saknas");
   if (!message) return failWith(detailPath, "tomt-meddelande");
-  if (message.length > MAX_LENGTH) return failWith(detailPath, "ogiltig");
+  if (message.length > CHAT_MESSAGE_MAX) return failWith(detailPath, "ogiltig");
 
   const supabase = await portalSupabase();
 
-  const { error } = await supabase.from("messages").insert({
-    chat_id: chatId,
-    sender_id: user.id,
+  // Read before writing: the notification needs the kind of chat this is, and after the insert the
+  // policy question is already settled. A chat the admin cannot read is a chat they cannot post in
+  // either, so this adds no refusal the message insert would not have produced.
+  const { data: chat } = await supabase
+    .from("chats")
+    .select("context_type, context_id")
+    .eq("id", chatId)
+    .maybeSingle();
+
+  const { error } = await insertChatMessage(supabase, {
+    chatId,
+    senderId: user.id,
     message,
-    message_type: "text",
-    metadata: {},
-    is_system_message: false,
   });
 
   if (error) {
@@ -57,22 +65,24 @@ export async function sendChatMessage(form: FormData) {
     return failWith(detailPath, code === "42501" ? "ej-behorig" : "fel", error);
   }
 
-  const now = new Date().toISOString();
-  const { error: previewError } = await supabase
-    .from("chats")
-    .update({
-      last_message: message,
-      last_message_at: now,
-      last_message_sender_id: user.id,
-      updated_at: now,
-    })
-    .eq("id", chatId);
-  if (previewError) console.error("[portal] message sent but chat preview not updated:", previewError);
-
   // Your own message should not come back as unread for you.
   await markChatRead(chatId, user.id);
 
+  let code = "meddelande-skickat";
+  const { error: notifyError } = await notifyChatMessage(supabase, {
+    chatId,
+    contextType: chat?.context_type ?? null,
+    contextId: chat?.context_id ?? null,
+    senderId: user.id,
+    senderName: user.fullName,
+    message,
+  });
+  if (notifyError) {
+    console.error("[portal] message sent but notification failed:", notifyError);
+    code = "meddelande-skickat-utan-avisering";
+  }
+
   revalidatePath("/chattar");
   revalidatePath(detailPath);
-  succeed(detailPath, "meddelande-skickat");
+  succeed(detailPath, code);
 }

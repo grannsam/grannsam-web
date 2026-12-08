@@ -79,6 +79,10 @@ const UNNAMED_ADMIN_SELF = "En administratör";
 /** Category icons, from the app's `categoryDisplayConfig`. */
 const ICON_ACTIVITIES = "clipboard";
 const ICON_ADMIN = "shield";
+const ICON_REPORTS = "flag";
+
+/** The app slices a chat message to 100 characters for the preview. Matched. */
+export const MESSAGE_PREVIEW_MAX = 100;
 
 type Row = {
   event_type: string;
@@ -354,4 +358,150 @@ export async function notifyMemberBanned(
   notice: MemberDecisionNotice,
 ): Promise<{ error: unknown | null }> {
   return insertRows(supabase, memberBannedRows(notice));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Report (ärende) chat
+// ---------------------------------------------------------------------------------------------
+
+export type ReportMessageNotice = {
+  /** The support chat the message landed in — `target_id`, and what the deep link points at. */
+  chatId: string;
+  /** The filer. The only recipient: this is an `individual` row with no fan-out. */
+  recipientId: string;
+  senderId: string;
+  senderName: string | null;
+  reportTitle: string | null;
+  /** The full message; truncated here the way the app truncates it. */
+  message: string;
+};
+
+export function reportMessageRow(notice: ReportMessageNotice): Row {
+  return row({
+    eventType: "new_report_message",
+    senderId: notice.senderId,
+    recipientId: notice.recipientId,
+    targetType: "individual",
+    // Both are set on this event: `recipient_id` is who hears about it, `target_id` is which chat
+    // it is about. The app passes `chatId` as target_id and lets recipient_id force the target type
+    // to individual — so a stored row carries both, and the consolidation cron reads target_id.
+    targetId: notice.chatId,
+    actionUrl: `/inbox/${notice.chatId}`,
+    data: {
+      senderName: name(notice.senderName, UNNAMED_SENDER),
+      messagePreview: notice.message.slice(0, MESSAGE_PREVIEW_MAX),
+      // `title` here is the REPORT's title, not a notification title. The app's key, kept.
+      title: notice.reportTitle ?? "",
+    },
+    icon: ICON_REPORTS,
+  });
+}
+
+/**
+ * Tells the filer about a message in their ärende.
+ *
+ * Dropped if they have turned the event off: an `individual` row has no fan-out, so nothing else
+ * would check. The app checks the same preference before inserting.
+ */
+export async function notifyReportMessage(
+  supabase: SupabaseClient,
+  notice: ReportMessageNotice,
+): Promise<{ error: unknown | null }> {
+  const wanted = await isEventEnabledForUser(supabase, notice.recipientId, "new_report_message");
+  return insertRows(supabase, wanted ? [reportMessageRow(notice)] : []);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chat threads the database does not cover
+// ---------------------------------------------------------------------------------------------
+
+export type AdminGroupChatNotice = {
+  /** The board whose room this is. `brf_admin_group` fans out over it. */
+  communityId: string;
+  chatId: string;
+  senderId: string;
+  senderName: string | null;
+  message: string;
+};
+
+export function adminGroupChatRow(notice: AdminGroupChatNotice): Row {
+  return row({
+    eventType: "admin_group_chat",
+    senderId: notice.senderId,
+    targetType: "brf_admin_group",
+    targetId: notice.communityId,
+    actionUrl: `/inbox/${notice.chatId}`,
+    data: {
+      senderName: name(notice.senderName, UNNAMED_SENDER),
+      messagePreview: notice.message.slice(0, MESSAGE_PREVIEW_MAX),
+    },
+    icon: ICON_ADMIN,
+  });
+}
+
+/** Tells the board about a message in their own room. Fan-out honours each admin's preference. */
+export async function notifyAdminGroupChat(
+  supabase: SupabaseClient,
+  notice: AdminGroupChatNotice,
+): Promise<{ error: unknown | null }> {
+  return insertRows(supabase, [adminGroupChatRow(notice)]);
+}
+
+export type ActivityMessageNotice = {
+  engagementId: string;
+  activityTitle: string | null;
+  senderId: string;
+  senderName: string | null;
+  message: string;
+};
+
+function activityMessageRow(
+  eventType: "new_activity_message_owner" | "new_activity_message_participants",
+  notice: ActivityMessageNotice,
+  recipientId: string | null,
+): Row {
+  return row({
+    eventType,
+    senderId: notice.senderId,
+    recipientId,
+    targetType: recipientId ? "individual" : "engagement_participants",
+    targetId: notice.engagementId,
+    actionUrl: `/engagements/${notice.engagementId}/chat`,
+    data: {
+      activityTitle: notice.activityTitle ?? "",
+      senderName: name(notice.senderName, UNNAMED_SENDER),
+      messagePreview: notice.message.slice(0, MESSAGE_PREVIEW_MAX),
+    },
+    icon: ICON_ACTIVITIES,
+  });
+}
+
+/**
+ * Tells the activity's owner directly. The caller decides whether to send at all — the app skips
+ * it when the owner is the sender or is looking at the chat.
+ */
+export async function notifyActivityMessageOwner(
+  supabase: SupabaseClient,
+  notice: ActivityMessageNotice,
+  ownerId: string,
+): Promise<{ error: unknown | null }> {
+  const wanted = await isEventEnabledForUser(supabase, ownerId, "new_activity_message_owner");
+  return insertRows(
+    supabase,
+    wanted ? [activityMessageRow("new_activity_message_owner", notice, ownerId)] : [],
+  );
+}
+
+/**
+ * Tells everyone taking part. One row; the fan-out picks the participants, skips the sender and —
+ * unlike the owner row above — skips anyone currently looking at the chat, which is why there is no
+ * viewer check on this side.
+ */
+export async function notifyActivityMessageParticipants(
+  supabase: SupabaseClient,
+  notice: ActivityMessageNotice,
+): Promise<{ error: unknown | null }> {
+  return insertRows(supabase, [
+    activityMessageRow("new_activity_message_participants", notice, null),
+  ]);
 }
