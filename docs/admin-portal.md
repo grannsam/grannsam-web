@@ -425,9 +425,18 @@ rather than anything announcement-shaped, member decisions are `shield` (ADMIN) 
 are `flag` (REPORTS). Reading it off the stored rows is the only way to get this right.
 
 **An `individual` row is the one case the portal must check preferences itself.** Nothing fans it
-out, so nothing downstream consults `notification_preferences` — the app checks client-side for
-exactly these rows, and `notify.ts` mirrors it, fallbacks included: no row means enabled, and a
-failed lookup means enabled. Erring towards sending is deliberate.
+out, so nothing downstream consults `notification_preferences`, so the check has to happen in the
+caller. Fallbacks: no stored preference means enabled, and a failed lookup means enabled. Erring
+towards sending is deliberate.
+
+The check calls `notification_event_enabled(profile_id, event_type)` and does **not** read the
+table, because the table is no longer readable. It was `SELECT USING (true)` — every signed-in
+account could read everyone's notification settings across every förening — and this check was the
+only cross-user reader anywhere, the app included. The app repo's `20261208200000` scoped the policy
+to own-rows and added that function: SECURITY DEFINER, one boolean, never the row, and entitled, so
+it answers truthfully only to the owner, a super admin, or an admin of that profile's community and
+returns the default to anyone else. Either deploy order is safe — against a backend without the
+function the RPC fails, which lands on the same "enabled" fallback.
 
 **Closing an ärende was never just a status change.** The app also creates the support chat if it
 does not exist, adds the filer and the admin to it, and writes a canned message in the FILER's
@@ -722,10 +731,12 @@ repo is the pattern to copy if this needs doing again.
   member-thread kinds. Blocked on rollout rather than design: for the other three kinds the app's
   client already sends, so a trigger plus client removal doubles every message for anyone on the
   previous OTA. Needs a trigger, a dedupe guard, and the client removal a release later.
-- **`notification_preferences` has `SELECT USING (true)`.** Any authenticated user can read anyone's
-  notification preferences. Found while porting the preference check the app does client-side. Same
-  class as the `chat_participants` leak closed in the app repo's #351, and not touched here — worth
-  an advisor pass alongside the `crm_*` DDL that has never had one.
+- ~~**`notification_preferences` has `SELECT USING (true)`.**~~ Closed 2026-12-08 by the app repo's
+  `20261208200000`, which scoped the policy to own-rows and added `notification_event_enabled()` so
+  this portal's one cross-user check keeps working. Measured before the fix as the plain member
+  fixture: 242 rows readable, 220 of them other people's, across 2 föreningar; after: 22, their own.
+  Still owed: `get_advisors(security)` and `(performance)` have not been run against it, or against
+  the `crm_*` DDL — both were authored without the Supabase MCP server connected.
 - **Who actually sends the CRM mail.** Today: the admin's own mail client, via `mailto:`, with the
   portal recording it. A real sender would be an edge function on the existing Resend account, which
   brings a secret, a prod deploy, delivery and bounce webhooks (`message_id` and `delivery_status`
