@@ -31,8 +31,9 @@
  * duplicate a trigger and race with it.
  *
  * An `individual` row is the exception that needs work on this side: nothing fans it out, so
- * nothing checks the recipient's preferences either. `isEventEnabledForUser` below is that check,
- * mirroring NotificationService's own, because the app does it client-side for exactly these rows.
+ * nothing checks the recipient's preferences either. `isEventEnabledForUser` below is that check.
+ * It goes through the `notification_event_enabled` function rather than reading the table, because
+ * the table is no longer readable — see that function's own note.
  *
  * ## Why every shape is copied rather than derived
  *
@@ -135,32 +136,46 @@ function name(value: string | null | undefined, fallback: string): string {
 }
 
 /**
- * Whether an event is enabled for one person, mirroring
- * `NotificationService.isEventEnabledForUser`, fallbacks included: no row means enabled, and a
- * failed lookup means enabled. Erring towards sending is deliberate — a notification someone did
- * not want is a smaller harm than silently dropping the one telling them they have been let into
- * their förening.
+ * Whether an event is enabled for one person. Fallbacks included: no stored preference means
+ * enabled, and a failed lookup means enabled. Erring towards sending is deliberate — a notification
+ * someone did not want is a smaller harm than silently dropping the one telling them they have been
+ * let into their förening.
  *
- * Only needed for `individual` rows. The fan-out triggers do this themselves for the group targets.
+ * Only needed for `individual` rows. The fan-out triggers do this themselves for the group targets,
+ * which is also why this is the only place in the portal that needs to know someone ELSE's
+ * preference.
+ *
+ * IT ASKS A FUNCTION RATHER THAN READING THE TABLE, and that is the whole point of this indirection.
+ * `notification_preferences` used to be `SELECT USING (true)` — every signed-in account could read
+ * everyone's notification settings across every förening — and this function was the only
+ * cross-user reader anywhere, app included. Migration `20261208200000` in grannsam-app scoped the
+ * policy to own-rows and added `notification_event_enabled(uuid, notification_event_type)`,
+ * SECURITY DEFINER, which answers the one boolean without exposing the row. It answers truthfully
+ * to the owner, a super admin, or an admin of that profile's community — the portal's caller is
+ * always an admin acting on a member of their own förening — and returns the default to anyone
+ * else, so it cannot be used to enumerate someone's settings one event at a time.
+ *
+ * Safe in either deploy order, which is this project's bar for a narrowed read policy
+ * (see grannsam-app `20261116112000`): against a backend without the function the RPC fails, which
+ * lands on the same `return true` a missing preference does. So an early portal deploy over-notifies
+ * at worst; it never drops a notification and never errors a member decision.
  */
 async function isEventEnabledForUser(
   supabase: SupabaseClient,
   profileId: string,
   eventType: string,
 ): Promise<boolean> {
-  const { data, error } = await supabase
-    .from("notification_preferences")
-    .select("enabled")
-    .eq("profile_id", profileId)
-    .eq("event_type", eventType)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc("notification_event_enabled", {
+    p_profile_id: profileId,
+    p_event_type: eventType,
+  });
 
   if (error) {
     console.error(`[portal] could not read ${eventType} preference for ${profileId}:`, error);
     return true;
   }
-  if (!data) return true;
-  return (data as { enabled: boolean | null }).enabled !== false;
+  // The function is NOT NULL by construction, but a null would mean "no answer", not "disabled".
+  return data !== false;
 }
 
 /** Inserts rows and reports the first failure. No `.select()`: see `notifyNewAnnouncement`. */
