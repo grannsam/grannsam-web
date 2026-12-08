@@ -379,6 +379,78 @@ result the server already has, and stop working without JavaScript. A redirect a
 that is safe to reload — the POST is not re-submitted — and an unknown code renders nothing rather
 than echoing the query string back onto the page.
 
+### What notifies, and which side writes it
+
+The portal started out writing rows and saying nothing. Every surface where it acts on behalf of a
+förening has now been checked against the app's equivalent, because the failure mode is invisible
+from the portal: the admin sees success, and nobody else hears anything.
+
+**One rule decides every case.** A notification exists only if something inserts into
+`notificationsv2`. Exactly ONE trigger on a source table does that —
+`trigger_notify_member_thread_message` on `messages`, from the app repo's `20261112190000`, scoped
+to the two member-thread chat kinds. Everything else that writes `notificationsv2` is a fan-out
+trigger **on `notificationsv2` itself**. So for every other event the client is the only writer,
+and the portal is a client.
+
+| portal action | notifies | who writes it |
+|---|---|---|
+| publish an anslag | the förening | portal (`notify.ts`) |
+| pin an anslag | the förening | portal — unpinning does not, as in the app |
+| approve a member | the board **and the member** | portal — two rows, see below |
+| reject a member | the board | portal |
+| ban a member | the board | portal |
+| take / resolve / put down an ärende | the filer, by chat message **and** notification | portal (`report-chat.ts`) |
+| message in Ärende / Styrelsen / Aktivitet | the other party, the board, the owner + participants | portal (`chat-notify.ts`) |
+| message in Medlem ↔ styrelsen / Styrelsemedlem | the other participants | **the database** |
+| reopen an ärende | nobody | — the app has no reopen at all |
+| make/remove admin, super admin, reset decision | nobody | — the app notifies for none of these |
+| anything in `/crm` | nobody | — no member side exists |
+| create or edit a förening | nobody | — no app event exists |
+
+The "nobody" rows are as deliberate as the others. Matching the app includes matching where the app
+says nothing, and the portal does not get to invent a notification the product has never sent — a
+rejection delivered as a push, with no context and nobody to reply to, is a product decision rather
+than a missing insert.
+
+**Approving someone writes two rows, and that is not redundancy.** `user_approval` is the board's
+audit line; `user_approved_self` is the only row the new neighbour ever receives. Before it existed
+here, approving from the portal let someone into their förening without telling them. Worth knowing
+that `handle_new_user` seeds `user_approval` and `user_denied` as `enabled = false` for every
+profile — so the board's audit lines are opt-in and normally fan out to nobody, while
+`user_approved_self` has no seeded row at all and therefore defaults to enabled.
+
+**`icon` is per category, not per event.** `getNotificationIcon` looks the event's template up and
+returns its *category's* icon. That is why an announcement is `clipboard` (category ACTIVITIES)
+rather than anything announcement-shaped, member decisions are `shield` (ADMIN) and ärende messages
+are `flag` (REPORTS). Reading it off the stored rows is the only way to get this right.
+
+**An `individual` row is the one case the portal must check preferences itself.** Nothing fans it
+out, so nothing downstream consults `notification_preferences` — the app checks client-side for
+exactly these rows, and `notify.ts` mirrors it, fallbacks included: no row means enabled, and a
+failed lookup means enabled. Erring towards sending is deliberate.
+
+**Closing an ärende was never just a status change.** The app also creates the support chat if it
+does not exist, adds the filer and the admin to it, and writes a canned message in the FILER's
+language. The portal wrote four columns, so a resident whose case was closed from the portal had no
+message, no notification, and — if the case was also taken from the portal — no chat to reply in.
+Those three Swedish/English strings are duplicated in `lib/portal/report-chat.ts` because the
+portal has no i18n and cannot import across repos; the coupling is real and named in the file.
+
+**Chat notifications stay in the portal rather than moving to the database, for now.** Widening
+`20261112190000` to the other three kinds and deleting the app's client copies is the right end
+state and that migration's own argument applies to a second client. It does not work yet: the
+member-thread move was safe because the old bundle sent *nothing* for those kinds, so the trigger
+could only add. The other three the old bundle **does** send, so a trigger plus client removal
+would double every message for anyone still on the previous OTA. The staged version — trigger,
+dedupe guard, client removal a release later — is its own change. The full argument is in the header
+of `lib/portal/chat-notify.ts`.
+
+**A failed notification never fails the action.** The anslag is published, the decision is written,
+the message is sent — by then, reporting an error would be a lie about the part that worked. The
+`-utan-avisering` feedback codes say exactly what did not happen and leave the retry to the admin,
+who is the only one who can decide to say it another way. The app, by contrast, ignores the result
+entirely.
+
 **Publishing an anslag notifies the förening, because the app's does.** The portal wrote the
 announcement and stopped there, so an anslag published from the portal reached nobody — same
 förening, same table, two outcomes depending on which surface the admin happened to use. The write
@@ -407,10 +479,6 @@ exists in the app repo.
 **Pinning notifies too; unpinning does not.** Straight from the app, which notifies on
 `if (!currentPinStatus)`. Creating with "fastnåla" ticked notifies once, not twice — that path never
 reaches `setAnnouncementPin`.
-
-**A failed notification does not fail the action.** By then the anslag is published, so reporting an
-error would be a lie about the part that worked. `anslag-skapat-utan-avisering` says exactly what
-happened and leaves the retry to the admin. The app, by contrast, ignores the result entirely.
 
 **`community_id` is never a form field.** It comes from the session every time. A hidden input would
 make the förening an access-control surface; RLS would refuse a foreign id, but not sending one
@@ -606,6 +674,26 @@ HS256 token-minting the app's `tests/rls` suite uses:
   counterpart — the case that renders a face instead of a tinted mark. Read-only; nothing was
   written and no notification could fire.
 
+- **Every notification the portal now sends**, on 2026-12-08, each one driven through the portal's
+  own form as a signed-in admin with no JavaScript, and each one compared field by field against
+  rows the app itself had written. Safety first every time: BRF Abc's three profiles hold **zero**
+  `push_tokens`, re-checked before each run, and the scripts refuse to run if any appears — Brf
+  Ursvik's 5 real devices were never touched. What it caught and what it confirmed:
+
+  - approving a member writes `user_approval` + `user_approved_self`, 14/14 fields matching, and
+    the board's row fans out to **nobody**, which is correct rather than broken: `user_approval` is
+    seeded `enabled = false` for every profile.
+  - taking then resolving an ärende produces the two canned Swedish messages **byte-identical to
+    what the app has already written into dev's own support chats** — the check that matters, since
+    those strings are duplicated across repos — plus two notifications, 16/16 fields matching.
+  - one message per chat kind: the member-filed ärende tells the member; the **admin-filed,
+    unassigned** ärende correctly tells nobody; the board's room reaches the other admin with the
+    sender excluded; an activity produces the owner row and the participants row.
+  - `admin_direct` produces exactly **one** row, carrying the trigger's own fingerprint (icon
+    `chat`, `thread_kind`, `member_id` — fields the portal never writes). No duplicate. Adding a
+    second writer beside an existing one is how you get double pushes, so this was checked rather
+    than reasoned about.
+
 The scripts are not in the repo. They mint a user token from `SUPABASE_JWT_SECRET`, which is a
 test-only capability and does not belong next to production code; `tests/rls/clients.ts` in the app
 repo is the pattern to copy if this needs doing again.
@@ -625,7 +713,19 @@ repo is the pattern to copy if this needs doing again.
 - **Session length.** Supabase defaults are in force; BankID is re-done on every sign-in
   (`prompt=login`). Whether an admin session should be shorter than a member's is undecided.
 - **Swedish only.** The app is sv/en. The portal is sv, with no i18n scaffolding yet — cheap to add
-  before there is copy to migrate, expensive after.
+  before there is copy to migrate, expensive after. One piece of copy already has to exist in both
+  languages regardless: the ärende decision messages go to a resident and are rendered in *their*
+  `preferred_language`, so `lib/portal/report-chat.ts` carries a hand-copied sv/en table. That is
+  the first thing i18n scaffolding should absorb.
+- **Consolidating chat notifications into the database.** The right end state is one definition of
+  what a chat notification says, next to the message, as `20261112190000` already does for the two
+  member-thread kinds. Blocked on rollout rather than design: for the other three kinds the app's
+  client already sends, so a trigger plus client removal doubles every message for anyone on the
+  previous OTA. Needs a trigger, a dedupe guard, and the client removal a release later.
+- **`notification_preferences` has `SELECT USING (true)`.** Any authenticated user can read anyone's
+  notification preferences. Found while porting the preference check the app does client-side. Same
+  class as the `chat_participants` leak closed in the app repo's #351, and not touched here — worth
+  an advisor pass alongside the `crm_*` DDL that has never had one.
 - **Who actually sends the CRM mail.** Today: the admin's own mail client, via `mailto:`, with the
   portal recording it. A real sender would be an edge function on the existing Resend account, which
   brings a secret, a prod deploy, delivery and bounce webhooks (`message_id` and `delivery_status`
