@@ -55,6 +55,10 @@ export const MESSAGES: Record<string, string> = {
     "Ärendet avskrevs, men meddelandet till den som anmälde gick inte ut.",
   "arende-aterupptaget": "Ärendet öppnades igen.",
   "meddelande-skickat": "Meddelandet skickades.",
+  // Sent, but nobody was told it arrived. Two of the five chat kinds notify from the database and
+  // cannot land here; the other three are written by the portal. See lib/portal/chat-notify.ts.
+  "meddelande-skickat-utan-avisering":
+    "Meddelandet skickades, men aviseringen till mottagaren gick inte ut.",
   "forening-skapad": "Föreningen skapades.",
   "forening-uppdaterad": "Föreningen uppdaterades.",
   "crm-utskick-skickat": "Utskicket skickades till föreningens adress och CRM uppdaterades. Det hamnar inte i din egen inkorg.",
